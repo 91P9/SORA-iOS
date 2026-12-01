@@ -13,7 +13,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Extract project
-        run: unzip -o SORA-iOS-Xcode-Project.zip
+        run: unzip -o SORA-iOS-Xcode-Project-8.0.zip
 
       - name: Build iOS app
         run: |
