@@ -1,9 +1,9 @@
-name: Build SORA IPA
+name: Build SORA IPA 9.7
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, sora-9.7-liquid-glass-redesign]
 
 jobs:
   build:
@@ -12,8 +12,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract SORA 9.6 project
-        run: unzip -o SORA-iOS-Xcode-Project-9.6-Liquid-Glass-Performance.zip
+      - name: Extract SORA 9.7 project
+        run: unzip -o SORA-iOS-Xcode-Project-9.7-Liquid-Glass-Redesign.zip
 
       - name: Build iOS app
         run: |
@@ -37,7 +37,7 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SORA-IPA-9.6
+          name: SORA-IPA-9.7
           path: SORA.ipa
           if-no-files-found: error
           retention-days: 7
