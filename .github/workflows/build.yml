@@ -1,43 +1,27 @@
-name: Build SORA IPA 9.7
-
+name: Build SORA IPA 9.8
 on:
   workflow_dispatch:
   push:
-    branches: [main, sora-9.7-liquid-glass-redesign]
-
+    branches: [sora-9.8]
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: macos-15-intel
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Extract SORA 9.7 project
-        run: unzip -o SORA-iOS-Xcode-Project-9.7-Liquid-Glass-Redesign.zip
-
+      - uses: actions/checkout@v4
+      - name: Extract SORA 9.8
+        run: unzip -q SORA-iOS-Xcode-Project-9.8.zip -d source
       - name: Build iOS app
-        run: |
-          xcodebuild \
-            -project SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj \
-            -target SORAPlayer \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            CONFIGURATION_BUILD_DIR="$PWD/build" \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            build
-
-      - name: Create IPA
+        run: xcodebuild -project source/SORAPlayer.xcodeproj -target SORAPlayer -configuration Release -sdk iphoneos CONFIGURATION_BUILD_DIR="$PWD/build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Package IPA
         run: |
           mkdir -p Payload
           cp -R build/SORAPlayer.app Payload/
-          zip -qry SORA.ipa Payload
-
-      - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+          zip -qry SORA-9.8.ipa Payload
+      - uses: actions/upload-artifact@v4
         with:
-          name: SORA-IPA-9.7
-          path: SORA.ipa
+          name: SORA-IPA-9.8
+          path: SORA-9.8.ipa
           if-no-files-found: error
           retention-days: 7
