@@ -1,41 +1,43 @@
-name: Build SORA IPA
+name: Build SORA 9.9 IPA
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     steps:
-      - name: Checkout
+      - name: Check out source
         uses: actions/checkout@v4
-
-      - name: Extract project
-        run: unzip -o SORA-iOS-Xcode-Project-8.0.zip
-
-      - name: Build iOS app
+      - name: Show Apple build tools
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+      - name: Extract SORA 9.9 project
+        run: unzip -o SORA-iOS-Xcode-Project-9.9.zip
+      - name: Build unsigned iPhone app
         run: |
           xcodebuild \
             -project SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj \
-            -target SORAPlayer \
+            -scheme SORAPlayer \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
-            CONFIGURATION_BUILD_DIR="$PWD/build" \
+            -derivedDataPath "$RUNNER_TEMP/SORA-DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
             build
-
-      - name: Create IPA
+      - name: Package IPA
         run: |
-          mkdir -p Payload
-          cp -R build/SORAPlayer.app Payload/
-          zip -qry SORA.ipa Payload
-
-      - name: Upload IPA
+          mkdir -p "$RUNNER_TEMP/SORA-Payload/Payload"
+          cp -R "$RUNNER_TEMP/SORA-DerivedData/Build/Products/Release-iphoneos/SORAPlayer.app" "$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app"
+          cd "$RUNNER_TEMP/SORA-Payload"
+          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-9.9-unsigned.ipa" Payload
+      - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SORA-IPA
-          path: SORA.ipa
+          name: SORA-9.9-unsigned-IPA
+          path: SORA-9.9-unsigned.ipa
+          if-no-files-found: error
