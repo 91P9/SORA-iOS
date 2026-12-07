@@ -1,8 +1,6 @@
-name: Build SORA 10.4 trial IPA
+name: Build SORA 10.5 redesigned IPA
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/sora-10.4-navigation]
 permissions:
   contents: read
 jobs:
@@ -10,11 +8,12 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-      - name: Prepare 10.3 source with reviewed changes
+      - name: Prepare and check source
         run: |
           unzip -o SORA-iOS-Xcode-Project-10.3.zip
-          cp sora-10.4-overrides/sora86.js sora-10.4-overrides/sora86.css SORA-iOS-Xcode-Project/SORAPlayer/Resources/
-          sed -i '' 's/MARKETING_VERSION = 10.3/MARKETING_VERSION = 10.4/g; s/CURRENT_PROJECT_VERSION = 1003/CURRENT_PROJECT_VERSION = 1004/g' SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj/project.pbxproj
+          cp sora-10.4-overrides/sora86.js SORA-iOS-Xcode-Project/SORAPlayer/Resources/
+          cp sora-10.5-overrides/index.html sora-10.5-overrides/sora86.css SORA-iOS-Xcode-Project/SORAPlayer/Resources/
+          sed -i '' 's/MARKETING_VERSION = 10.3/MARKETING_VERSION = 10.5/g; s/CURRENT_PROJECT_VERSION = 1003/CURRENT_PROJECT_VERSION = 1005/g' SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj/project.pbxproj
           node --check SORA-iOS-Xcode-Project/SORAPlayer/Resources/sora86.js
       - name: Build unsigned iPhone app
         run: |
@@ -24,9 +23,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/SORA-Payload/Payload"
           cp -R "$RUNNER_TEMP/SORA-DerivedData/Build/Products/Release-iphoneos/SORAPlayer.app" "$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app"
           cd "$RUNNER_TEMP/SORA-Payload"
-          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-10.4-unsigned.ipa" Payload
+          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-10.5-unsigned.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: SORA-10.4-unsigned-IPA
-          path: SORA-10.4-unsigned.ipa
+          name: SORA-10.5-unsigned-IPA
+          path: SORA-10.5-unsigned.ipa
           if-no-files-found: error
