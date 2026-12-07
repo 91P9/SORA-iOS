@@ -1,45 +1,32 @@
-name: Build SORA 10.3 IPA
-
+name: Build SORA 10.4 trial IPA
 on:
   workflow_dispatch:
   push:
-    branches: [codex/sora-10.0-previews]
-
+    branches: [codex/sora-10.4-navigation]
 permissions:
   contents: read
-
 jobs:
   build:
     runs-on: macos-26
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-      - name: Show Apple build tools
+      - uses: actions/checkout@v4
+      - name: Prepare 10.3 source with reviewed changes
         run: |
-          xcodebuild -version
-          xcodebuild -showsdks
-      - name: Extract SORA 10.3 project
-        run: unzip -o SORA-iOS-Xcode-Project-10.3.zip
+          unzip -o SORA-iOS-Xcode-Project-10.3.zip
+          cp sora-10.4-overrides/sora86.js sora-10.4-overrides/sora86.css SORA-iOS-Xcode-Project/SORAPlayer/Resources/
+          sed -i '' 's/MARKETING_VERSION = 10.3/MARKETING_VERSION = 10.4/g; s/CURRENT_PROJECT_VERSION = 1003/CURRENT_PROJECT_VERSION = 1004/g' SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj/project.pbxproj
+          node --check SORA-iOS-Xcode-Project/SORAPlayer/Resources/sora86.js
       - name: Build unsigned iPhone app
         run: |
-          xcodebuild \
-            -project SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj \
-            -scheme SORAPlayer \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/SORA-DerivedData" \
-            CODE_SIGNING_ALLOWED=NO \
-            build
+          xcodebuild -project SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj -scheme SORAPlayer -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/SORA-DerivedData" CODE_SIGNING_ALLOWED=NO build
       - name: Package IPA
         run: |
           mkdir -p "$RUNNER_TEMP/SORA-Payload/Payload"
           cp -R "$RUNNER_TEMP/SORA-DerivedData/Build/Products/Release-iphoneos/SORAPlayer.app" "$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app"
           cd "$RUNNER_TEMP/SORA-Payload"
-          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-10.3-unsigned.ipa" Payload
-      - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-10.4-unsigned.ipa" Payload
+      - uses: actions/upload-artifact@v4
         with:
-          name: SORA-10.3-unsigned-IPA
-          path: SORA-10.3-unsigned.ipa
+          name: SORA-10.4-unsigned-IPA
+          path: SORA-10.4-unsigned.ipa
           if-no-files-found: error
