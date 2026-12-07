@@ -1,0 +1,563 @@
+/* SORA 8.6 supplemental shell. Preserves all existing source catalogs, site icons,
+   bookmarks, ad shield, browser player, network recovery and saved preferences. */
+(()=>{'use strict';
+const el=id=>document.getElementById(id);
+const root=document.documentElement;
+const themeKey='sora.theme.v86',photoKey='sora.wallpaper.v86',episodesKey='sora.episodes.v86',favoriteEpisodesKey='sora.favoriteEpisodes.v86',studioKey='sora.studio.layout.v86';
+const themes=[
+ ['Champagne','#e6c98f','#7d6044','#120e0a'],['Obsidian','#67707b','#292c32','#050608'],
+ ['Aurora','#77d6ae','#544487','#0b1020'],['Ocean','#78c6df','#286c99','#081623'],
+ ['Royal','#b994e5','#5a3e85','#170e25'],['Emerald','#8bd4a3','#2b6c4f','#091c13'],
+ ['Bordeaux','#d88c9a','#812f47','#1f0b14'],['Glacier','#b4e4f5','#5e8199','#0c1c29'],
+ ['Sunset','#f2bc85','#b25c64','#22101b'],['ضباب هادئ','#aebbd0','#465269','#141a24'],
+ ['نعناع هادئ','#b0cdbb','#465d50','#131b17'],['لافندر ناعم','#c2b6d7','#544967','#19151e']
+];
+let themeIndex=Math.max(0,Math.min(themes.length-1,Number(localStorage.getItem(themeKey)||0)||0));
+let photo=localStorage.getItem(photoKey)||'';
+let photoDark=Math.max(0,Math.min(85,Number(localStorage.getItem('sora.wallpaper.dim.v86')||35)));
+let photoBlur=Math.max(0,Math.min(30,Number(localStorage.getItem('sora.wallpaper.blur.v86')||0)));
+let episodes=[];try{let x=JSON.parse(localStorage.getItem(episodesKey)||'[]');if(Array.isArray(x))episodes=x.filter(a=>a&&/^https?:\/\//.test(a.url||'')).slice(0,4)}catch{}
+let favoriteEpisodes=[];try{let x=JSON.parse(localStorage.getItem(favoriteEpisodesKey)||'[]');if(Array.isArray(x))favoriteEpisodes=x.filter(a=>a&&safeURL(a.url))}catch{}
+function persistFavoriteEpisodes(){try{localStorage.setItem(favoriteEpisodesKey,JSON.stringify(favoriteEpisodes))}catch{for(const a of favoriteEpisodes)if(a.image?.startsWith('data:'))a.image=a.remoteImage||'';try{localStorage.setItem(favoriteEpisodesKey,JSON.stringify(favoriteEpisodes))}catch{}}}
+let subpage='',navIndex=0,navDrag=false,navPrevious=0;
+let glass=73;
+const chromeGlassKey99='sora.chromeGlass.v99';
+let chromeGlass99=Math.max(0,Math.min(100,Number(read(chromeGlassKey99,62))||0));
+const elementIds=['panel','back','play','forward','subtitle','seek','elapsed','remaining','more','expand','mute','pip','airplay','lock'];
+const defaultItems=[
+ ['panel',50,50,216,88],['back',27,44,42,42],['play',50,44,54,54],['forward',73,44,42,42],
+ ['subtitle',50,68,186,22],['seek',50,86,270,10],['elapsed',12,94,48,19],
+ ['remaining',88,94,48,19],['more',76,74,34,34],['expand',92,74,34,34],
+ ['mute',91,10,34,34],['pip',73,10,34,34],['airplay',58,10,34,34]
+].map(([id,x,y,w,h])=>({id,x,y,w,h}));
+const clone=x=>JSON.parse(JSON.stringify(x));
+const defaultStudio=()=>({glass:73,modes:{inlinePortrait:clone(defaultItems),inlineLandscape:clone(defaultItems),fullPortrait:clone(defaultItems),fullLandscape:clone(defaultItems)}});
+let studio=defaultStudio();try{let x=JSON.parse(localStorage.getItem(studioKey)||'null');if(x&&typeof x==='object'&&x.modes){for(const k of Object.keys(studio.modes))if(Array.isArray(x.modes[k]))studio.modes[k]=x.modes[k].filter(a=>elementIds.includes(a.id));studio.glass=Number.isFinite(x.glass)?Math.max(0,Math.min(100,x.glass)):73}}catch{}
+for(const k of ['Portrait','Landscape']){
+ const a='inline'+k,b='full'+k,base=JSON.stringify(defaultItems.slice(1));
+ if(JSON.stringify(studio.modes[a])===base&&JSON.stringify(studio.modes[b])!==base)studio.modes[a]=clone(studio.modes[b]);
+ if(!studio.modes[a].some(x=>x.id==='panel'))studio.modes[a].push(clone(defaultItems[0]));
+}
+studio.popup94=localStorage.getItem('sora.popup94')==='1';let studioDraft=clone(studio),studioMode='inlinePortrait',studioSelected=null,studioHistory=[],studioFuture=[];
+function haptic(){try{window.webkit?.messageHandlers?.soraHaptic?.postMessage('select')}catch{}}
+function themeApply(){const t=themes[themeIndex];['--sora-tint','--sora-mid','--sora-end','--accent','--card'].forEach((k,i)=>root.style.setProperty(k,[t[1],t[2],t[3],t[1],t[3]][i]));
+ const playerGlass=Number.isFinite(Number(studio.glass))?Number(studio.glass):70;
+ root.style.setProperty('--sora-photo',photo?`url("${photo}")`:'none');root.style.setProperty('--sora-photo-opacity',photo?'1':'0');root.style.setProperty('--sora-photo-darkness',String(photoDark/100));root.style.setProperty('--sora-photo-blur',photoBlur+'px');root.style.setProperty('--sora-glass-blur',Math.max(0,playerGlass)*.25+'px');applyGlobalGlass99(false);
+}
+function applyGlobalGlass99(notify=true){
+ const level=Math.max(0,Math.min(100,Number(chromeGlass99)||0));
+ root.style.setProperty('--sora-glass-strong',String((.60-level*.0048).toFixed(3)));
+ root.style.setProperty('--sora-glass-soft',String((.30-level*.0024).toFixed(3)));
+ root.style.setProperty('--sora-glass-edge',String((.35+level*.003).toFixed(3)));
+ if(notify){try{window.webkit?.messageHandlers?.soraChrome?.postMessage({opacity:level,tint:themes[themeIndex]?.[1]||'#b994e5'})}catch{}}
+}
+function safeURL(u){try{let x=new URL(u);return /^(https?:)$/.test(x.protocol)&&!x.username&&!x.password}catch{return false}}
+function safeImage(u){try{if(u.startsWith('data:image/jpeg;base64,')&&u.length<280000)return true;let x=new URL(u);return x.protocol==='https:'&&!x.username&&!x.password&&u.length<2500}catch{return false}}
+const txt=(tag,value,cls)=>{let n=document.createElement(tag);n.textContent=value;if(cls)n.className=cls;return n};
+function saveEpisodes(){try{localStorage.setItem(episodesKey,JSON.stringify(episodes))}catch(e){ // drop base64 thumbnails only if storage is full
+ for(const a of episodes)if(a.image?.startsWith('data:'))a.image=a.remoteImage||'';
+ try{localStorage.setItem(episodesKey,JSON.stringify(episodes))}catch{}}
+}
+window.soraRecordEpisode=entry=>{
+ if(!entry||!safeURL(entry.url)||String(entry.url).length>2500)return;
+ const url=String(entry.url),host=new URL(url).hostname;
+ const title=String(entry.title||host).replace(/\s+/g,' ').trim().slice(0,145);
+ let image=safeImage(String(entry.image||''))?String(entry.image):'';
+ const old=episodes.find(e=>e.url===url);
+ if(!image&&old)image=old.image;
+ const item={url,title,image,remoteImage:image,host,date:Date.now()};
+ episodes=[item,...episodes.filter(e=>e.url!==url)].slice(0,4);saveEpisodes();
+ const fi=favoriteEpisodes.findIndex(e=>e.url===url);if(fi>=0){favoriteEpisodes[fi]={...favoriteEpisodes[fi],title,host,image:image||favoriteEpisodes[fi].image};persistFavoriteEpisodes()}
+ renderEpisodes();renderFavoriteEpisodes();
+};
+window.soraEpisodeImage=(url,image)=>{
+ if(!safeURL(url)||!safeImage(image))return;
+ const i=episodes.findIndex(e=>e.url===url);if(i<0)return;
+ episodes[i].image=image;saveEpisodes();renderEpisodes();
+ const fi=favoriteEpisodes.findIndex(e=>e.url===url);if(fi>=0){favoriteEpisodes[fi].image=image;persistFavoriteEpisodes();renderFavoriteEpisodes()}
+};
+function renderEpisodes(){const grid=el('historyGrid');if(!grid)return;grid.replaceChildren();
+ if(!episodes.length){grid.append(txt('p','افتح صفحة حلقة لتظهر هنا مع صورتها ورابطها.','empty'));return}
+ for(const a of episodes){const card=document.createElement('div');card.className='sora-recent-card';
+ const cover=document.createElement('button');cover.className='sora-recent-cover';cover.type='button';cover.setAttribute('aria-label','افتح '+a.title);cover.onclick=()=>openInside(a.url);
+ if(a.image&&safeImage(a.image)){const image=document.createElement('img');image.src=a.image;image.alt=a.title;image.loading='lazy';image.onerror=()=>{image.remove();fallback()};cover.append(image)}else fallback();
+ function fallback(){const box=document.createElement('div');box.className='sora-fallback';let icon=document.createElement('img');icon.src='https://www.google.com/s2/favicons?domain='+encodeURIComponent(a.host)+'&sz=128';icon.alt='';box.append(icon,txt('small','الصورة غير متاحة من الموقع'));cover.append(box)}
+ const badge=txt('span','متابعة ›','sora-recent-ep');cover.append(badge);
+ const info=document.createElement('div');info.className='sora-recent-details';info.append(txt('b',a.title),txt('small',a.host));
+ const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;align-items:center';
+ const star=txt('button',favoriteEpisodes.some(e=>e.url===a.url)?'♥':'♡','sora-recent-action');star.setAttribute('aria-label','حفظ الحلقة في المفضلة');
+ star.onclick=()=>{favoriteEpisodes=favoriteEpisodes.some(e=>e.url===a.url)?favoriteEpisodes.filter(e=>e.url!==a.url):[a,...favoriteEpisodes];persistFavoriteEpisodes();renderEpisodes();renderFavoriteEpisodes()};
+ const remove=txt('button','⋯','sora-recent-action');remove.type='button';remove.setAttribute('aria-label','خيارات الحلقة');remove.onclick=()=>{
+ if(confirm('حذف هذه الحلقة من آخر مشاهدة؟')){episodes=episodes.filter(e=>e.url!==a.url);saveEpisodes();renderEpisodes()}}
+ row.append(txt('small','صفحة الحلقة محفوظة'),star,remove);info.append(row);card.append(cover,info);grid.append(card)}
+}
+function renderFavoriteEpisodes(){const grid=el('sora86FavWorksGrid');if(!grid)return;grid.replaceChildren();
+ if(!favoriteEpisodes.length){grid.append(txt('p','احفظ حلقة من آخر مشاهدة بالضغط على القلب.','empty'));return}
+ for(const a of favoriteEpisodes){const item=document.createElement('div');item.className='sora-recent-card';const cover=document.createElement('button');cover.className='sora-recent-cover';cover.onclick=()=>openInside(a.url);
+ if(a.image&&safeImage(a.image)){const img=document.createElement('img');img.src=a.image;img.alt=a.title;img.onerror=()=>img.remove();cover.append(img)}
+ else{const icon=txt('div',a.title,'sora-fallback');cover.append(icon)}
+ const info=document.createElement('div');info.className='sora-recent-details';const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;align-items:center';const del=txt('button','♥','sora-recent-action');del.setAttribute('aria-label','إزالة الحلقة من المفضلة');del.onclick=()=>{favoriteEpisodes=favoriteEpisodes.filter(e=>e.url!==a.url);persistFavoriteEpisodes();renderFavoriteEpisodes();renderEpisodes()};row.append(txt('small',a.host),del);info.append(txt('b',a.title),row);item.append(cover,info);grid.append(item)}
+}
+function reducedMotion(){return localStorage.getItem('sora.reducedMotion.v86')==='1'||matchMedia('(prefers-reduced-motion: reduce)').matches}
+function setNavPosition(index,animate=true){const l=el('soraLens86');if(!l)return;l.style.transition=animate&&!reducedMotion()?'':'none';l.style.right=(index*25)+'%';l.style.transform='scale(1)'}
+function setTab86(tab,scroll=true){let value=['home','recent','fav','settings'].includes(tab)?tab:'home';
+ document.body.dataset.page=value;if(value!=='home'){el('formPanel').hidden=true;el('toggle').setAttribute('aria-expanded','false');window.stop94?.()}try{activeTab=value;save(tabKey,value)}catch{}
+ if(el('homeView'))el('homeView').hidden=true;
+ if(el('allView'))el('allView').hidden=value!=='home';
+ if(el('favView'))el('favView').hidden=value!=='fav';
+ if(el('historyView'))el('historyView').hidden=value!=='recent';
+ if(el('sora86Settings'))el('sora86Settings').hidden=value!=='settings';
+ for(const b of document.querySelectorAll('.sora-tabs [data-tab]'))b.setAttribute('aria-selected',String(b.dataset.tab===value));
+ const header=document.querySelector('main>h1'),headline=document.querySelector('main>.kicker'),sub=document.querySelector('main>p:not(.note):not(.status)');
+ for(const n of [header,headline,sub])if(n)n.hidden=value!=='home';
+ const idx=['home','recent','fav','settings'].indexOf(value);navIndex=idx;setNavPosition(idx);
+ subpage='';document.body.classList.remove('sora-subpage');
+ if(el('sora86SettingsBody')&&value==='settings')renderSettingsRoot();
+ if(value==='recent')renderEpisodes();if(value==='fav')renderFavoriteEpisodes();if(scroll)window.scrollTo({top:0,behavior:'instant'});
+ if(!reducedMotion()){const page=value==='settings'?el('sora86Settings'):value==='fav'?el('favView'):value==='recent'?el('historyView'):el('allView');page?.animate([{opacity:.72,transform:'translateY(7px)'},{opacity:1,transform:'translateY(0)'}],{duration:210,easing:'cubic-bezier(.2,.75,.25,1)'})}
+}
+// Updating the original function preserves all legacy call-sites (including the native Sources action).
+window.selectTab=setTab86;
+const oldStatus=window.soraConnectionStatus;
+window.soraConnectionStatus=(state,message)=>{try{oldStatus?.(state,message)}catch{}const n=el('sora86NetworkStatus');if(n)n.textContent=message};
+const oldCollections=window.renderCollections;
+if(typeof oldCollections==='function')window.renderCollections=function(){oldCollections();renderEpisodes();renderFavoriteEpisodes()};
+function keyboardNavigation(){const viewport=window.visualViewport;if(!viewport)return;const baseline=window.innerHeight;const update=()=>{const open=baseline-viewport.height>145;document.body.classList.toggle('sora-keyboard-open',open)};viewport.addEventListener('resize',update,{passive:true});viewport.addEventListener('scroll',update,{passive:true});document.addEventListener('focusin',e=>{if(e.target.matches('input,textarea,[contenteditable=true]'))setTimeout(update,80)});document.addEventListener('focusout',()=>setTimeout(update,180));update()}
+function navGesture(){const bar=document.querySelector('.sora-tabs');if(!bar)return;
+ let lens=document.createElement('span');lens.id='soraLens86';lens.className='sora-lens';bar.prepend(lens);
+ const buttons=[...bar.querySelectorAll('button[data-tab]')];let start=null;
+ const nearest=x=>buttons.reduce((best,b,i)=>Math.abs((b.getBoundingClientRect().left+b.getBoundingClientRect().right)/2-x)<best.distance?{index:i,distance:Math.abs((b.getBoundingClientRect().left+b.getBoundingClientRect().right)/2-x)}:best,{index:navIndex,distance:Infinity}).index;
+ const reset=()=>{start=null;setNavPosition(navIndex)};
+ bar.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0)return;start={x:e.clientX,y:e.clientY,id:e.pointerId,dragging:false}});
+ bar.addEventListener('pointermove',e=>{if(!start||start.id!==e.pointerId)return;const dx=e.clientX-start.x,dy=e.clientY-start.y;
+  if(!start.dragging){if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){start=null;return}if(Math.abs(dx)<8||Math.abs(dx)<=Math.abs(dy))return;start.dragging=true;try{bar.setPointerCapture(e.pointerId)}catch{}}
+  const r=bar.getBoundingClientRect(),width=lens.getBoundingClientRect().width;const right=Math.max(0,Math.min(r.width-width,r.right-e.clientX-width/2));lens.style.transition='none';lens.style.right=right+'px';
+ });
+ bar.addEventListener('pointercancel',e=>{if(start&&start.id===e.pointerId)reset()});
+ bar.addEventListener('lostpointercapture',e=>{if(start&&start.id===e.pointerId)reset()});
+ bar.addEventListener('pointerup',e=>{if(!start||start.id!==e.pointerId)return;const dragging=start.dragging;start=null;if(dragging){bar.suppress=Date.now()+400;setTab86(buttons[nearest(e.clientX)].dataset.tab)}else setNavPosition(navIndex)});
+ for(const b of buttons)b.onclick=()=>{if(!(Date.now()<bar.suppress))setTab86(b.dataset.tab)};
+}
+const settingPaths={layout:'M4 5h7v6H4z M13 5h7v6h-7z M4 13h16v6H4z',themes:'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1 M7.5 10h.01 M11 7h.01 M15 8h.01 M17 11h.01',studio:'M4 5h16v14H4z M10 9l5 3-5 3z',network:'M3 9a14 14 0 0 1 18 0 M6 12a9 9 0 0 1 12 0 M9 15a5 5 0 0 1 6 0 M12 18h.01',shield:'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z M9 12l2 2 4-4',manage:'M4 6h16 M4 12h16 M4 18h16 M8 4v4 M15 10v4 M10 16v4',performance:'M12 3v9l5 3 M21 12a9 9 0 1 1-9-9',backup:'M4 12a8 8 0 1 0 2-5 M4 4v5h5 M12 8v5l3 2'};
+function addRow(container,icon,title,subtitle,page){const button=document.createElement('button');button.type='button';const symbol=txt('span','','sora-setting-icon'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS('http://www.w3.org/2000/svg','path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',settingPaths[page]||settingPaths.layout);svg.append(path);symbol.append(svg);const labels=document.createElement('span');labels.className='sora-setting-text';labels.append(txt('strong',title),txt('small',subtitle));button.append(symbol,labels,txt('span','‹','sora-settings-chevron'));button.onclick=()=>settingsPage(page);container.append(button)}
+function renderSettingsRoot(){const box=el('sora86SettingsBody');if(!box)return;box.replaceChildren();const intro=txt('div','','sora-settings-intro');intro.append(txt('strong','مساحتك، بطريقتك'),txt('small','كل أدواتك في مكان واحد'));box.append(intro);const menu=document.createElement('div');menu.className='sora-settings-list';
+ addRow(menu,'','واجهة التطبيق','اختر طريقة عرض مواقعك','layout');addRow(menu,'','المظهر والثيمات','الألوان والخلفية والشفافية','themes');addRow(menu,'','استوديو المشغل','حجم الأدوات ومكانها','studio');addRow(menu,'','الاتصال التلقائي','حالة الشبكة والاتصال','network');addRow(menu,'','الحماية','إدارة حماية التصفح','shield');addRow(menu,'','إدارة جميع المواقع','رتّب مصادر التصفح','manage');addRow(menu,'','الأداء والبطارية','التحكم بالحركة والنص','performance');addRow(menu,'','النسخ الاحتياطي','تصدير واستعادة الإعدادات','backup');
+ box.append(menu);const version=txt('div','','sora-version');version.append(txt('span','SORA'),txt('span','الإصدار '+(window.__soraAppVersion||'غير متاح')));box.append(version)}
+let settingsRootScroll=0;
+function returnSettingsRoot(){subpage='';document.body.classList.remove('sora-subpage');renderSettingsRoot();requestAnimationFrame(()=>window.scrollTo({top:settingsRootScroll,behavior:'auto'}))}
+function settingsPage(page){if(!subpage)settingsRootScroll=window.scrollY;subpage=page;document.body.classList.add('sora-subpage');const box=el('sora86SettingsBody');if(!box)return;
+ const labels={layout:'واجهة التطبيق',themes:'المظهر والثيمات',studio:'استوديو المشغل',network:'الاتصال التلقائي',shield:'الحماية',manage:'إدارة المواقع',performance:'الأداء والبطارية',backup:'النسخ الاحتياطي'};
+ box.replaceChildren();const head=document.createElement('div');head.className='sora-section-header';const back=txt('button','رجوع ›');back.onclick=returnSettingsRoot;head.append(back,txt('h2',labels[page]||'الإعدادات'));box.append(head);
+ const container=document.createElement('div');box.append(container);
+ try{
+ if(page==='layout')layoutSettings(container);
+ if(page==='themes')themeSettings(container);
+ if(page==='network')networkSettings(container);
+ if(page==='shield')shieldSettings(container);
+ if(page==='manage')manageSettings(container);
+ if(page==='performance')performanceSettings(container);
+ if(page==='backup')backupSettings(container);
+ if(page==='studio')studioSettings(container);
+ }catch(error){
+ console.error('SORA settings page failed:',page,error);container.replaceChildren();
+ const card=boxCard(container);card.append(txt('h3','تعذر فتح هذا القسم'),txt('p','لم تُحذف إعداداتك. أعد المحاولة، وإذا استمرت المشكلة ارجع إلى صفحة الإعدادات.'));
+ const retry=txt('button','إعادة المحاولة');retry.onclick=()=>settingsPage(page);card.append(retry);
+ }
+ window.scrollTo({top:0,behavior:'instant'});if(!reducedMotion())box.animate([{opacity:.68,transform:'translateX(10px)'},{opacity:1,transform:'translateX(0)'}],{duration:230,easing:'cubic-bezier(.2,.75,.25,1)'});
+}
+window.soraNavigateBack99=()=>{
+ if(document.body.dataset.page==='settings'){
+  if(subpage){returnSettingsRoot();const box=el('sora86SettingsBody');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)box?.animate([{opacity:.7,transform:'translateX(-10px)'},{opacity:1,transform:'translateX(0)'}],{duration:220,easing:'cubic-bezier(.2,.75,.25,1)'});return true}
+  setTab86('home');return true;
+ }
+ if(['fav','recent'].includes(document.body.dataset.page)){setTab86('home');return true}
+ return false;
+};
+function boxCard(parent){const c=document.createElement('div');c.className='sora-settings-card';parent.append(c);return c}
+const layoutKey98='sora.layout.v98';
+function applyLayout98(){
+ const value=String(read(layoutKey98,1));
+ document.documentElement.dataset.soraLayout=['1','2','3'].includes(value)?value:'1';
+}
+function layoutSettings(parent){
+ const choices=['بطاقات زجاجية','قائمة مائية','أغلفة سينمائية'];
+ const list=txt('div','','sora-layout-options');
+ choices.forEach((title,index)=>{
+  const value=index+1,button=txt('button','','sora-layout-choice');
+  button.type='button';
+  button.dataset.preview=String(value);
+  const swatch=txt('span','','sora-layout-swatch');swatch.setAttribute('aria-hidden','true');for(let i=0;i<3;i++)swatch.append(document.createElement('i'));button.append(swatch,txt('strong','الواجهة '+value),txt('small',title));
+  button.setAttribute('aria-pressed',String(Number(document.documentElement.dataset.soraLayout)===value));
+  button.onclick=()=>{if(save(layoutKey98,value)){applyLayout98();settingsPage('layout');haptic()}};
+  list.append(button);
+ });
+ parent.append(list);
+}
+applyLayout98();
+
+function themeSettings(parent){const heading=txt('p','كل ثيم له ألوانه الخاصة وزجاج متناغم معه. اختيارك يظهر فورًا.');parent.append(heading);
+ const g=document.createElement('div');g.className='sora-themes';parent.append(g);
+ themes.forEach((t,i)=>{const b=document.createElement('button');b.className='sora-theme';b.type='button';b.setAttribute('aria-pressed',String(i===themeIndex));
+ const prev=document.createElement('div');prev.className='sora-theme-preview';prev.style.background=`radial-gradient(ellipse at 30% 0%,${t[1]},transparent 75%),linear-gradient(150deg,${t[2]},${t[3]})`;
+ prev.append(txt('strong','SORA'));const tiles=document.createElement('div');tiles.className='sora-theme-tiles';for(let k=0;k<4;k++)tiles.append(document.createElement('i'));prev.append(tiles,txt('div','','sora-theme-bar'));b.append(prev,txt('span',t[0],'sora-theme-label'));
+ b.onclick=()=>{themeIndex=i;localStorage.setItem(themeKey,i);themeApply();applyGlobalGlass99(true);for(const n of g.children)n.setAttribute('aria-pressed','false');b.setAttribute('aria-pressed','true');haptic()};g.append(b)});
+ const glassCard=boxCard(parent);glassCard.append(txt('h3','شفافية Liquid Glass'),txt('p','غيّر شفافية قوائم SORA والأشرطة. تبقى النصوص والأزرار واضحة أثناء التغيير.'));
+ slider(glassCard,'الشفافية · 0 معتم إلى 100 شفاف',chromeGlass99,0,100,n=>{chromeGlass99=n;save(chromeGlassKey99,n);applyGlobalGlass99(true)});
+ const c=boxCard(parent);c.append(txt('h3','صورة شخصية كخلفية'),txt('p','اختر صورة من ألبوم الآيفون. تحفظ الخلفية على جهازك بعد تصغيرها لتجنب استهلاك الذاكرة.'));
+ const choose=document.createElement('input');choose.type='file';choose.accept='image/*';choose.setAttribute('aria-label','اختيار صورة الخلفية');c.append(choose);
+ choose.onchange=()=>{let file=choose.files?.[0];if(!file||file.size>22_000_000){alert('الصورة كبيرة جدًا. اختر صورة أصغر من 22 ميغابايت.');return}
+ const r=new FileReader();r.onload=()=>{const img=new Image();img.onload=()=>{
+ const max=1400,scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const can=document.createElement('canvas');can.width=Math.max(1,Math.round(img.naturalWidth*scale));can.height=Math.max(1,Math.round(img.naturalHeight*scale));can.getContext('2d').drawImage(img,0,0,can.width,can.height);
+ let data=can.toDataURL('image/jpeg',.72);try{localStorage.setItem(photoKey,data);photo=data;themeApply()}catch{alert('تعذر حفظ الصورة؛ جرّب صورة أصغر.')}};img.src=String(r.result)};r.readAsDataURL(file)};
+ slider(c,'تعتيم الصورة',photoDark,0,85,n=>{photoDark=n;localStorage.setItem('sora.wallpaper.dim.v86',n);themeApply()});
+ slider(c,'تمويه الصورة',photoBlur,0,30,n=>{photoBlur=n;localStorage.setItem('sora.wallpaper.blur.v86',n);themeApply()});
+ const reset=txt('button','إزالة الخلفية');reset.onclick=()=>{photo='';localStorage.removeItem(photoKey);themeApply();choose.value=''};c.append(reset);
+}
+function slider(parent,name,value,min,max,onChange){let label=txt('label',name+' · '+value);parent.append(label);let input=document.createElement('input');input.type='range';input.min=min;input.max=max;input.value=value;input.oninput=()=>{label.textContent=name+' · '+input.value;onChange(Number(input.value))};parent.append(input);return input}
+function networkSettings(parent){for(const [label,render] of [['فحص البروكسيات',proxyAuditControls],['تحديث قوائم البروكسي',feeds94]]){try{render(parent)}catch(error){console.error('SORA network panel failed:',label,error);const fallback=boxCard(parent);fallback.append(txt('h3',label),txt('p','تعذر تحميل أدوات هذا القسم. بقية خيارات الشبكة متاحة.'));const retry=txt('button','إعادة المحاولة');retry.onclick=()=>settingsPage('network');fallback.append(retry)}}const c=boxCard(parent);c.append(txt('h3','استعادة الاتصال تلقائيًا'),txt('p','يتصل SORA مباشرة أولًا؛ عند تعذر فتح الموقع يختبر خوادم SOCKS5 وHTTP CONNECT متعددة، ثم يحفظ آخر خادم نجح مع الموقع ويبدله عند تعطل الاتصال. لا يلزم VPN مستقل.'));
+ const status=txt('p',el('proxyStatus')?.textContent||'الاتصال مباشر. يُفعّل البديل تلقائيًا عند الحاجة.','status');status.id='sora86NetworkStatus';c.append(status);
+ const refresh=txt('button','تجديد حالة المواقع');refresh.onclick=()=>{el('healthRefresh')?.click();status.textContent=el('proxyStatus')?.textContent||status.textContent};c.append(refresh);
+ c.append(txt('p','الخوادم العامة مجانية ومتقلبة، ولا يمكن ضمان اتصال دائم. لا تدخل معلومات حساسة عبر بروكسي عام.','sora-disclaimer'))}
+let blockedDomains87=[],blockedPaths88=[],lastPopup88='',blocklistReady87=false,blocklistMessage87='',blocklistView87=null;
+function blocklistRequest87(action,value='',extra={}){try{window.webkit.messageHandlers.soraBlocklist.postMessage({action,value,...extra})}catch{blocklistMessage87='الحظر المخصص متاح داخل تطبيق الآيفون';blocklistView87?.()}}
+window.soraBlocklistUpdate=(domains,ready,message,paths,popup)=>{blockedDomains87=Array.isArray(domains)?domains:[];blockedPaths88=Array.isArray(paths)?paths:[];lastPopup88=popup||'';blocklistReady87=!!ready;blocklistMessage87=message||'';blocklistView87?.()};
+function shieldSettings(parent){
+ const extra=boxCard(parent),toggle=txt('button','');const show=()=>toggle.textContent='تحديث حماية النوافذ · '+(studio.popup94?'مفعّل':'متوقف');show();
+ extra.append(txt('h3','HaGeZi Pop-Up Ads'),txt('p','اختياري. تحاول الصفحة تنزيل قائمة النوافذ المنبثقة من GitHub بعد الفتح، مع إعادة استخدام النسخة المؤقتة خلال اليوم إن توفرت. تُطبق على النوافذ الخارجية فقط. قد تمنع بعض المواقع تحميلها.'),toggle);
+ toggle.onclick=()=>{studio.popup94=!studio.popup94;studioDraft.popup94=studio.popup94;try{localStorage.setItem('sora.popup94',studio.popup94?'1':'0');localStorage.setItem(studioKey,JSON.stringify(studio));window.webkit?.messageHandlers?.soraPreferences?.postMessage(JSON.stringify(studio));show()}catch{alert('تعذّر حفظ إعداد الحماية')}};
+const c=boxCard(parent);c.append(txt('h3','حماية SORA'),txt('p','حجب الإعلانات والنوافذ المنبثقة والتحويلات المعروفة يعمل دائمًا.'));
+ const custom=boxCard(parent);custom.append(txt('h3','حظر الروابط والنوافذ'),txt('p','انسخ رابط الإعلان أو النافذة والصقه هنا. اختر النطاق الكامل أو مسار الرابط فقط.'));
+ const field=document.createElement('input');field.type='text';field.placeholder='ألصق الرابط هنا';field.dir='auto';field.autocapitalize='none';field.autocomplete='off';field.spellcheck=false;field.style.cssText='width:100%;padding:12px;background:#101015;color:white;border:1px solid #ffffff40;border-radius:12px;margin:8px 0;font-size:16px';
+ const mode=document.createElement('select');mode.style.cssText='width:100%;padding:12px;border-radius:12px;background:#101015;color:white;border:1px solid #ffffff40';for(const [value,label] of [['domain','حظر النطاق بالكامل'],['path','حظر مسار الرابط فقط']]){const option=txt('option',label);option.value=value;mode.append(option)}
+ let editingRule=null;
+ const add=txt('button','إضافة للحظر'),cancel=txt('button','إلغاء التعديل');cancel.hidden=true;
+ const resetEdit=()=>{editingRule=null;field.value='';mode.value='domain';add.textContent='إضافة للحظر';cancel.hidden=true};
+ cancel.type=add.type='button';cancel.onclick=resetEdit;
+ add.onclick=()=>{const value=field.value.trim();if(!value)return;if(mode.value==='domain'&&!confirm('حظر النطاق بالكامل؟ قد يتوقف الفيديو إذا كان على هذا النطاق.'))return;if(editingRule){blocklistRequest87('edit',value,{old:editingRule.entry,oldType:editingRule.type,type:mode.value})}else{blocklistRequest87(mode.value==='path'?'addPath':'add',value)}};field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add.click()}};
+ const popup=txt('button','استخدام رابط آخر نافذة منبثقة');popup.onclick=()=>{if(lastPopup88){resetEdit();field.value='https://'+lastPopup88;mode.value=lastPopup88.includes('/')?'path':'domain';field.focus()}};
+ const status=txt('p',''),heading=txt('h3','قائمة المحظورات المخصصة'),list=document.createElement('div');status.setAttribute('role','status');custom.append(field,mode,add,cancel,popup,status,heading,list);
+ blocklistView87=()=>{
+   if(!custom.isConnected)return;
+   if(blocklistMessage87.startsWith('تم تعديل قاعدة الحظر')||(!editingRule&&blocklistMessage87.startsWith('تم الحفظ')))resetEdit();
+   popup.hidden=!lastPopup88;
+   status.textContent=(blocklistReady87?'✓ تصفية الموارد مفعلة':'تصفية الموارد قيد التحديث')+(blocklistMessage87?' · '+blocklistMessage87:'');
+   heading.textContent='قائمة المحظورات المخصصة ('+(blockedDomains87.length+blockedPaths88.length)+')';list.replaceChildren();
+   if(!blockedDomains87.length&&!blockedPaths88.length)list.append(txt('p','لا توجد روابط مخصصة. الحماية الأساسية تعمل دائمًا.'));
+   for(const [entries,isPath] of [[blockedDomains87,false],[blockedPaths88,true]])for(const entry of entries){
+     const row=document.createElement('div');row.style.cssText='display:flex;flex-direction:column;gap:7px;padding:12px 0;border-bottom:1px solid #ffffff24';
+     const name=txt('strong',entry);name.dir='ltr';name.style.cssText='overflow-wrap:anywhere;text-align:right';
+     const label=txt('small',isPath?'مسار رابط':'نطاق كامل');
+     const actions=document.createElement('div');actions.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
+     const edit=txt('button','تعديل');edit.onclick=()=>{editingRule={entry,type:isPath?'path':'domain'};field.value=isPath?'https://'+entry:entry;mode.value=editingRule.type;add.textContent='حفظ التعديل';cancel.hidden=false;field.scrollIntoView({block:'center',behavior:'smooth'});field.focus()};
+     const remove=txt('button','حذف وإلغاء الحظر');remove.type='button';
+     const host=entry.split('/')[0];const related=blockedDomains87.some(d=>d===host||d.endsWith('.'+host))&&blockedPaths88.some(p=>p.startsWith(host+'/'));
+     const clearRelated=txt('button','إلغاء كل الحظر المخصص للنطاق');clearRelated.type='button';
+     const confirmRemove=(action)=>{actions.replaceChildren();const yes=txt('button','تأكيد إلغاء الحظر'),no=txt('button','تراجع');yes.type=no.type='button';yes.onclick=()=>{if(editingRule?.entry===entry||action==='removeRelated')resetEdit();yes.disabled=true;blocklistRequest87(action,entry,{type:isPath?'path':'domain'})};no.onclick=()=>blocklistView87?.();actions.append(yes,no)};
+     remove.onclick=()=>confirmRemove('removeStored');clearRelated.onclick=()=>confirmRemove('removeRelated');
+     actions.append(edit,remove);if(related)actions.append(clearRelated);row.append(name,label,actions);list.append(row)
+   }
+ };blocklistView87();blocklistRequest87('list');
+ shield94(custom,()=>lastPopup88,field,mode);custom.append(txt('p','حذف قاعدة لا يحذف القواعد الأخرى المتداخلة. يمكنك إلغاء كل الحظر المخصص للنطاق عند وجود نطاق ومسار محظورين. حدّث الصفحة بعد التغيير عند الحاجة. لا يحجب الإعلان المدمج داخل الفيديو نفسه.','sora-disclaimer'))}
+function performanceSettings(parent){const preview=boxCard(parent),previewToggle=txt('button',''),previewClear=txt('button','حذف صور المعاينات المحفوظة');preview.append(txt('h3','معاينات المواقع'),txt('p','تُجهّز صور للمواقع الظاهرة تدريجياً دون مشاركة جلسات الدخول، وتُحفظ على هذا الجهاز. قد لا تتوفر لبعض المواقع.'));const showPreview=()=>{const enabled=soraPreviewsEnabled();previewToggle.textContent=enabled?'✓ معاينات المواقع مفعّلة':'تفعيل معاينات المواقع';previewToggle.setAttribute('aria-pressed',String(enabled))};previewToggle.onclick=()=>{localStorage.setItem('sora.previews.enabled.v10',soraPreviewsEnabled()?'0':'1');showPreview();render()};previewClear.onclick=()=>{soraPreviewMemory.clear();soraPreviewRetry.clear();try{window.webkit?.messageHandlers?.soraPreview?.postMessage('__clear__')}catch{};render();previewClear.textContent='تم حذف الصور المحفوظة'};preview.append(previewToggle,previewClear);showPreview();const c=boxCard(parent);c.append(txt('h3','توفير الطاقة'));const toggle=document.createElement('button');let reduced=localStorage.getItem('sora.reducedMotion.v86')==='1';const show=()=>{toggle.textContent=reduced?'✓ تقليل حركة الواجهة':'تفعيل تقليل حركة الواجهة';document.documentElement.style.setProperty('--sora-motion',reduced?'0':'1');document.documentElement.classList.toggle('sora-reduce-motion',reduced)};toggle.onclick=()=>{reduced=!reduced;localStorage.setItem('sora.reducedMotion.v86',reduced?'1':'0');show()};show();c.append(toggle,txt('p','تخفف الحركة عند التنقل؛ لا تؤثر على تشغيل الفيديو.'));const textCard=boxCard(parent),selection=document.createElement('button');let selectable=localStorage.getItem('sora.textSelection.v97')!=='0';const apply=()=>{document.documentElement.classList.toggle('sora-text-selection',selectable);selection.textContent=selectable?'✓ السماح بتحديد النص ونسخه':'منع تحديد النص';selection.setAttribute('aria-pressed',String(selectable))};textCard.append(txt('h3','تحديد النص'),txt('p','اختر هل تريد تحديد النصوص ونسخها داخل واجهة SORA.'));selection.onclick=()=>{selectable=!selectable;localStorage.setItem('sora.textSelection.v97',selectable?'1':'0');apply()};textCard.append(selection);apply()}
+function sectionSettings98(parent){
+ const card=boxCard(parent);
+ card.append(txt('h3','ترتيب قوائم الرئيسية'));
+ const prefs=read('sora.sections.v98',{});
+ const sections=getBuckets(true);
+ const persist=()=>{if(save('sora.sections.v98',prefs)){render();settingsPage('manage')}};
+ const add=txt('button','＋ قائمة جديدة');
+ add.onclick=()=>{
+  const name=prompt('اسم القائمة الجديدة')?.trim().slice(0,55);
+  if(!name)return;
+  (prefs.custom??=[]).push({id:'list98-'+Date.now(),name,urls:[]});
+  persist();
+ };
+ card.append(add);
+ sections.forEach((section,index)=>{
+  const row=txt('div','','sora-section-order');
+  const name=document.createElement('input');
+  name.value=section.label;
+  name.maxLength=55;
+  name.setAttribute('aria-label','اسم القائمة');
+  name.onchange=()=>{(prefs.labels??={})[section.id]=name.value.trim();if(save('sora.sections.v98',prefs))render()};
+  const move=(offset)=>{const ids=sections.map(item=>item.id);const to=index+offset;if(to<0||to>=ids.length)return;ids.splice(to,0,ids.splice(index,1)[0]);prefs.order=ids;persist()};
+  const up=txt('button','↑'),down=txt('button','↓');
+  up.setAttribute('aria-label','رفع القائمة');down.setAttribute('aria-label','خفض القائمة');
+  up.disabled=index===0;down.disabled=index===sections.length-1;
+  up.onclick=()=>move(-1);down.onclick=()=>move(1);
+  const hidden=(prefs.hidden||[]).includes(section.id);
+  const hide=txt('button',hidden?'إظهار':'إخفاء');
+  hide.onclick=()=>{prefs.hidden=hidden?prefs.hidden.filter(id=>id!==section.id):[...(prefs.hidden||[]),section.id];persist()};
+  row.append(name,up,down,hide);card.append(row);
+  const custom=(prefs.custom||[]).find(list=>list.id===section.id);
+  if(!custom)return;
+  const actions=txt('div','','sora-section-order');
+  const picker=document.createElement('select');
+  picker.setAttribute('aria-label','اختر موقعاً لإضافته للقائمة');
+  for(const site of new Map(sections.filter(b=>!b.id.startsWith('list98-')).flatMap(b=>b.items).map(e=>[e.url,e])).values()){
+   const option=txt('option',site.name);option.value=site.url;picker.append(option);
+  }
+  const assign=txt('button','إضافة الموقع');assign.onclick=()=>{if(picker.value&&!custom.urls.includes(picker.value)){custom.urls.push(picker.value);persist()}};
+  const remove=txt('button','حذف القائمة');remove.onclick=()=>{if(confirm('حذف هذه القائمة؟')){prefs.custom=prefs.custom.filter(list=>list.id!==section.id);persist()}};
+  actions.append(picker,assign,remove);card.append(actions);
+  for(const url of custom.urls){const item=txt('div','','sora-section-order'),unlink=txt('button','إزالة من القائمة');unlink.onclick=()=>{custom.urls=custom.urls.filter(value=>value!==url);persist()};item.append(txt('small',new URL(url).hostname),unlink);card.append(item)}
+ });
+}
+function manageSettings(parent){sectionSettings98(parent);const c=boxCard(parent);c.append(txt('p','يمكن تعديل وإخفاء المواقع الأصلية هنا. المواقع التي أضفتها تبقى قابلة للتعديل والحذف من الرئيسية.'));
+ let buckets=[];try{buckets=getBuckets(true)}catch{}const sel=document.createElement('select');sel.style.cssText='width:100%;padding:12px;background:#28232a;color:white;border:1px solid #ffffff48;border-radius:12px';
+ const info=txt('button','تحديث أسماء وصور القسم'),result=txt('p','');c.append(info,result);info.onclick=async()=>{const idx=Number(sel.value)||0;info.disabled=true;result.textContent='جارٍ قراءة بيانات المواقع…';const urls=buckets[idx].items.map(e=>e.url);await refresh94(urls);buckets=getBuckets(true);show();info.disabled=false;result.textContent='بيانات متاحة لـ '+urls.filter(u=>meta94[u]?.time).length+' من '+urls.length+' · احتفظنا بالأسماء اليدوية.'};
+ buckets.forEach((b,i)=>{let o=document.createElement('option');o.value=i;o.textContent=b.label;sel.append(o)});c.append(sel);const list=document.createElement('div');c.append(list);
+ const hiddenKey='sora.hiddenSites.v86',orderKey='sora.siteOrder.v86';
+ const hidden=()=>{try{return JSON.parse(localStorage.getItem(hiddenKey)||'[]')}catch{return []}};
+ function show(){list.replaceChildren();const b=buckets[Number(sel.value)||0];if(!b)return;
+ const all=b.items;for(const e of all){let row=document.createElement('div');row.style.cssText='padding:12px 0;border-bottom:1px solid #ffffff1b';const head=txt('div','','logo94');head.append(iconFor(e.name,e.url),txt('strong',e.name));if(e.ar)head.append(txt('em','عربي','arab94'));row.append(head,txt('p',e.host));const actions=document.createElement('div');actions.style.cssText='display:flex;flex-wrap:wrap;gap:5px';
+ const edit=txt('button','تعديل');edit.onclick=()=>{try{setTab86("home");el('status').textContent='';editing={...e,personal:e.personal};el('name').value=e.name;el('url').value=e.url;el('formPanel').hidden=false;el('cancelEdit').hidden=false;el('saveBtn').textContent='حفظ التعديل';el('formPanel').scrollIntoView({behavior:'smooth'})}catch{}};
+ const hide=txt('button',hidden().includes(e.id)?'إظهار':'إخفاء');hide.onclick=()=>{let x=hidden();x=x.includes(e.id)?x.filter(id=>id!==e.id):[...x,e.id];localStorage.setItem(hiddenKey,JSON.stringify(x));render();show()};
+ const up=txt('button','↑');up.onclick=()=>reorder(e,-1);const down=txt('button','↓');down.onclick=()=>reorder(e,1);
+ actions.append(edit,hide,up,down);row.append(actions);list.append(row)}}
+ function reorder(e,offset){let order;try{order=JSON.parse(localStorage.getItem(orderKey)||'{}')}catch{order={}}const b=buckets[Number(sel.value)||0],ids=b.items.map(x=>x.id),current=(order[b.id]||ids).filter(id=>ids.includes(id));for(const id of ids)if(!current.includes(id))current.push(id);let i=current.indexOf(e.id),j=Math.max(0,Math.min(current.length-1,i+offset));[current[i],current[j]]=[current[j],current[i]];order[b.id]=current;localStorage.setItem(orderKey,JSON.stringify(order));render();buckets=getBuckets(true);show()}
+ sel.onchange=show;show()}
+function backupSettings(parent){const c=boxCard(parent);c.append(txt('h3','نسخة من إعداداتك'),txt('p','يمكن نسخ بيانات إعدادات واجهة SORA لاستعادتها على نفس الجهاز أو جهاز آخر. لا تتضمن بيانات دخول المواقع.'));
+ const area=document.createElement('textarea');area.rows=5;area.style.cssText='width:100%;background:#101015;color:white;border:1px solid #ffffff40;border-radius:12px;padding:10px;direction:ltr';c.append(area);
+ const exportBtn=txt('button','إظهار النسخة الاحتياطية');exportBtn.onclick=()=>{const keys=[key,'sora.popup94',historyKey,overrideKey,'sora.meta94','sora.feedPrefs94',favKey,episodesKey,favoriteEpisodesKey,themeKey,photoKey,studioKey,'sora.hiddenSites.v86','sora.siteOrder.v86'];let output={version:86};for(const k of keys){const v=localStorage.getItem(k);if(v!==null)output[k]=v}area.value=JSON.stringify(output)};
+ const importBtn=txt('button','استعادة النسخة');importBtn.onclick=()=>{let obj;try{obj=JSON.parse(area.value)}catch{alert('بيانات غير صالحة');return}if(obj?.version!==86||!confirm('استبدال الإعدادات الموجودة بنسخة النسخ الاحتياطي؟'))return;
+ for(const [k,v] of Object.entries(obj))if(k!=='version'&&typeof v==='string'&&k.startsWith('sora.'))try{localStorage.setItem(k,v)}catch{};alert('تم الاستيراد. أعد فتح التطبيق لتطبيق جميع الإعدادات.');location.reload()};c.append(exportBtn,importBtn)}
+function studioItems(){return studioDraft.modes[studioMode]||[]}
+function pushUndo(){studioHistory.push(clone(studioDraft));if(studioHistory.length>35)studioHistory.shift();studioFuture.length=0}
+function studioSettings(parent){studioHistory=[];studioFuture=[];studioDraft=clone(studio);studioSelected=null;const description=txt('p','اضغط على العنصر وحدده، اسحبه لتغيير موضعه، واسحب المقبض لتغيير حجمه. التصميم يُحفظ لكل وضع بصورة مستقلة.');parent.append(description);
+ const tools=boxCard(parent);const mode=document.createElement('select');mode.id='soraStudioMode';mode.style.cssText='width:100%;padding:11px;border-radius:11px;background:#26242e;color:white;border:1px solid #ffffff44';
+ [['inlinePortrait','تعديل المشغل · طولي'],['inlineLandscape','تعديل المشغل · عرضي']].forEach(([v,n])=>{const o=document.createElement('option');o.value=v;o.textContent=n;mode.append(o)});mode.value=studioMode;mode.onchange=()=>{studioMode=mode.value;studioSelected=menu?'panel':null;drawStudio()};tools.append(mode);let menu=false;const demo=txt('button','تعديل قائمة •••');tools.append(demo);demo.onclick=()=>{menu=!menu;studioSelected=menu?'panel':null;demo.textContent=menu?'العودة لأدوات المشغل':'تعديل قائمة •••';drawStudio()};
+ const preview=document.createElement('div');preview.id='sora86StudioPreview';tools.append(preview);
+ const editbar=document.createElement('div');editbar.className='sora-studio-controls';tools.append(editbar);
+ const undo=txt('button','تراجع'),redo=txt('button','إعادة'),restore=txt('button','الأصل');editbar.append(undo,redo,restore);
+ undo.onclick=()=>{if(!studioHistory.length)return;studioFuture.push(clone(studioDraft));studioDraft=studioHistory.pop();studioSelected=menu?'panel':null;drawStudio()};redo.onclick=()=>{if(!studioFuture.length)return;studioHistory.push(clone(studioDraft));studioDraft=studioFuture.pop();studioSelected=menu?'panel':null;drawStudio()};restore.onclick=()=>{if(!confirm('استعادة تخطيط جميع أوضاع المشغل؟'))return;pushUndo();studioDraft=defaultStudio();drawStudio()};
+ const editTools=document.createElement('div');editTools.className='sora-studio-controls';tools.append(editTools);
+ const add=document.createElement('select'),remove=txt('button','حذف العنصر');editTools.append(add,remove);
+ add.onchange=()=>{if(!add.value)return;pushUndo();studioDraft.modes[studioMode].push({id:add.value,x:50,y:50,w:40,h:35});studioSelected=add.value;drawStudio()};remove.onclick=()=>{if(!studioSelected)return;pushUndo();studioDraft.modes[studioMode]=studioItems().filter(a=>a.id!==studioSelected);studioSelected=menu?'panel':null;drawStudio()};
+ const dimensions=document.createElement('div');tools.append(dimensions);
+ const glassbox=boxCard(parent);glassbox.append(txt('h3','شفافية الزجاج لجميع عناصر المشغل'));
+ slider(glassbox,'شفافية الزجاج',studioDraft.glass,0,100,n=>{studioDraft.glass=n;drawStudio()});glassbox.append(txt('p','تؤثر على خلفية الزجاج فقط؛ تظل الأيقونات والأرقام بيضاء وواضحة.'));
+ const actions=boxCard(parent),saveBtn=txt('button','حفظ التصميم'),cancel=txt('button','إلغاء التغييرات');actions.append(saveBtn,cancel);
+ saveBtn.onclick=()=>{for(const k of ['Portrait','Landscape'])studioDraft.modes['full'+k]=clone(studioDraft.modes['inline'+k]);studioDraft.popup94=studio.popup94;studio=clone(studioDraft);try{localStorage.setItem(studioKey,JSON.stringify(studio));window.webkit?.messageHandlers?.soraPreferences?.postMessage(JSON.stringify(studio))}catch{alert('تعذر حفظ التصميم')};themeApply();subpage='';document.body.classList.remove('sora-subpage');renderSettingsRoot()};
+ cancel.onclick=()=>{studioDraft=clone(studio);subpage='';document.body.classList.remove('sora-subpage');renderSettingsRoot()};
+ function labels(id){return ({panel:'السرعة · الجودة · الترجمة',back:'↶ ١٠ ث',play:'▶',forward:'↷ ١٠ ث',subtitle:'الترجمة',seek:'━━━━━━',elapsed:'08:05',remaining:'−15:55',more:'•••',expand:'⛶',mute:'◖',pip:'▣',airplay:'△',lock:'♙'})[id]||id}
+ function drawStudio(){preview.style.aspectRatio=studioMode.toLowerCase().includes('landscape')?'16 / 9':'3 / 4';preview.replaceChildren();for(const a of studioItems()){if(menu!==(a.id==="panel"))continue;
+ const item=txt('div',labels(a.id),'sora-studio-item');
+ if(menu){item.replaceChildren(...['إغلاق ×','سرعة التشغيل','جودة الفيديو','الترجمة'].map(t=>txt('span',t)));a.w=240;a.h=Math.min(170,preview.clientHeight-12)}item.dataset.id=a.id;item.setAttribute('aria-selected',String(a.id===studioSelected));
+ const size=()=>{const r=preview.getBoundingClientRect();item.style.left='clamp('+Math.min(r.width*.475,a.w/2)+'px,'+a.x+'%,calc(100% - '+Math.min(r.width*.475,a.w/2)+'px))';item.style.top='clamp('+a.h/2+'px,'+a.y+'%,calc(100% - '+a.h/2+'px))';item.style.width=Math.min(r.width*.95,a.w)+'px';item.style.height=a.h+'px';item.style.fontSize=menu?'14px':(a.id==='subtitle'?Math.max(11,a.h*.7):Math.max(10,Math.min(a.h*.47,19)))+'px';item.style.backgroundColor=['seek','subtitle','elapsed','remaining'].includes(a.id)?'transparent':`rgba(255,255,255,${(100-studioDraft.glass)/420})`};size();
+ if(a.id==='seek'){item.style.height='8px';item.style.borderRadius='10px';item.style.background='linear-gradient(90deg,#fff 35%,#ffffff6a 35%)';item.textContent=''}
+ if(studioSelected===a.id)item.append(txt('span','','sora-studio-handle'));
+ item.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();studioSelected=a.id;pushUndo();const sx=e.clientX,sy=e.clientY,ox=a.x,oy=a.y,ow=a.w,oh=a.h,resize=!menu&&e.target.classList.contains('sora-studio-handle');item.setPointerCapture(e.pointerId);
+ preview.querySelectorAll('.sora-studio-item').forEach(n=>n.setAttribute('aria-selected',String(n===item)));
+ if(!item.querySelector('.sora-studio-handle'))item.append(txt('span','','sora-studio-handle'));
+ item.onpointerup=item.onpointercancel=()=>drawStudio();
+ item.addEventListener('pointermove',function move(v){if(!item.hasPointerCapture(v.pointerId))return;let r=preview.getBoundingClientRect();if(resize){a.w=Math.max(12,Math.min(r.width*.9,ow+(v.clientX-sx)*2));a.h=Math.max(5,Math.min(90,oh+(v.clientY-sy)*2))}else{a.x=Math.max(4,Math.min(96,ox+(v.clientX-sx)/r.width*100));a.y=Math.max(4,Math.min(96,oy+(v.clientY-sy)/r.height*100))}size();item.onpointerup=item.onpointercancel=()=>{item.removeEventListener('pointermove',move);drawStudio()}});
+ drawSelected()});preview.append(item)}
+ add.hidden=remove.hidden=menu;add.replaceChildren();let first=document.createElement('option');first.textContent='إضافة أداة +';first.value='';add.append(first);for(const id of elementIds.filter(id=>!studioItems().some(a=>a.id===id))){let o=document.createElement('option');o.value=id;o.textContent=labels(id);add.append(o)}
+ drawSelected()}
+ function drawSelected(){dimensions.replaceChildren();const a=studioItems().find(a=>a.id===studioSelected);if(!a){dimensions.append(txt('p','حدد عنصرًا لتعديل عرضه وارتفاعه.'));return}
+ dimensions.append(txt('p','العنصر: '+labels(a.id)));if(menu){for(const [label,k] of [['أفقي','x'],['رأسي','y']]){const input=slider(dimensions,label,Math.round(a[k]),0,100,n=>{a[k]=n;const i=preview.firstChild;i.style[k==='x'?'left':'top']='clamp('+(k==='x'?i.offsetWidth:i.offsetHeight)/2+'px,'+n+'%,calc(100% - '+(k==='x'?i.offsetWidth:i.offsetHeight)/2+'px))'});input.onpointerdown=pushUndo}return}
+ slider(dimensions,'العرض',Math.round(a.w),12,300,n=>{a.w=n;const item=preview.querySelector('.sora-studio-item[data-id="'+a.id+'"]');if(item)item.style.width=Math.min(preview.clientWidth*.95,n)+'px'});slider(dimensions,'الارتفاع',Math.round(a.h),5,90,n=>{a.h=n;const item=preview.querySelector('.sora-studio-item[data-id="'+a.id+'"]');if(item)item.style.height=n+'px'})}
+ drawStudio();
+}
+function init(){const brand=document.querySelector('main>.kicker');if(brand)brand.textContent='SORA / '+(window.__soraAppVersion||'—');themeApply();document.documentElement.classList.toggle('sora-text-selection',localStorage.getItem('sora.textSelection.v97')!=='0');keyboardNavigation();navGesture();const navs=document.querySelectorAll('.sora-tabs [data-tab]');
+ for(const b of navs){b.addEventListener('contextmenu',e=>e.preventDefault())}
+ // The old homepage hero, legacy source history, and the proxy panel in the home screen stay in the DOM for compatibility.
+ const hero=el('homeView');if(hero)hero.hidden=true;
+ const proxy=el('proxyPanel');if(proxy){proxy.hidden=true;proxy.open=false}
+ const h=el('historyView');if(h){const title=h.querySelector('.sora-view-title h2'),desc=h.querySelector('.sora-view-title p');if(title)title.textContent='آخر مشاهدة';if(desc)desc.textContent='آخر أربع حلقات مع روابطها وصورها الأصلية.';let clear=el('clearHistory');if(clear){clear.textContent='مسح آخر مشاهدة';clear.onclick=()=>{if(confirm('مسح جميع الحلقات من آخر مشاهدة؟')){episodes=[];saveEpisodes();renderEpisodes()}}}}
+ const fav=el('favView');if(fav){const head=txt('h3','أعمالك المفضلة');const grid=document.createElement('div');grid.className='grid';grid.id='sora86FavWorksGrid';const sitesTitle=txt('h3','المواقع المفضلة');fav.insertBefore(head,el('favoritesGrid'));fav.insertBefore(grid,el('favoritesGrid'));fav.insertBefore(sitesTitle,el('favoritesGrid'));renderFavoriteEpisodes()}
+ const goSettings=el('sora86SettingsBody');if(goSettings)renderSettingsRoot();
+ // Migrate old saved active tab identifiers to the redesigned four tabs.
+ let requested='home';try{requested=read(tabKey,'home')}catch{};if(requested==='history')requested='recent';if(requested==='all')requested='home';
+ setTab86(requested,false);renderEpisodes();applyGlobalGlass99(true);
+ if(localStorage.getItem('sora.reducedMotion.v86')==='1')document.documentElement.classList.add('sora-reduce-motion');
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+
+// SORA 9.4 – local catalog and source search
+function recent94(){
+ const box=$('sites94');if(!box)return;
+ const seen=new Set(),cards=[],all=getBuckets(true).flatMap(b=>b.items);
+ for(const e of recent){try{
+ const u=new URL(normalize(e.url));if(seen.has(u.hostname))continue;
+ seen.add(u.hostname);const src=all.find(i=>i.host===u.hostname);
+ cards.push(card(src?.name||e.name,u.href));if(cards.length===4)break
+ }catch{}}
+ box.replaceChildren(...(cards.length?cards:[node('p','empty','افتح موقعًا ليظهر هنا.')]));
+ $('erase94').hidden=!cards.length
+}
+function add94(openNow){
+ const rows=$('url').value.trim().split(/\s+/).filter(Boolean),known=new Set(getBuckets(true).flatMap(b=>b.items.map(e=>identity(e.url)))),fresh=[],bad=[];
+ let dup=0;for(const row of rows){try{const url=normalize(row),id=identity(url);if(known.has(id)){dup++;continue}known.add(id);fresh.push({name:(rows.length===1&&$('name').value.trim())||new URL(url).hostname,url})}catch{bad.push(row)}}
+ if(fresh.length){
+  const next=sites.concat(fresh);if(!save(key,next))return;
+  try{const stored=JSON.parse(localStorage.getItem(key)||'[]');if(!fresh.every(f=>stored.some(x=>identity(x.url)===identity(f.url))))throw Error()}catch{message('تعذر التأكد من الحفظ. حاول مرة أخرى.');return}
+  sites=next;clearEdit();$('find').value='';
+  const prefs=read('sora.sections.v98',{});if(Array.isArray(prefs.hidden)&&prefs.hidden.includes('personal')){prefs.hidden=prefs.hidden.filter(x=>x!=='personal');save('sora.sections.v98',prefs)}
+  folds.personal=false;save(foldKey,folds);window.selectTab?.('home',false);render();refresh94(fresh.map(e=>e.url));
+  $('toggle').setAttribute('aria-expanded',String(!!bad.length));$('formPanel').hidden=!bad.length;
+  requestAnimationFrame(()=>{const row=[...document.querySelectorAll('#personal .managed-row')].find(x=>x.dataset.siteUrl===fresh[0].url);if(row){row.classList.add('sora-new-site');row.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});setTimeout(()=>row.classList.remove('sora-new-site'),3200)}rememberPosition()});
+ }
+ $('url').value=bad.join('\n');
+ if(bad.length||!fresh.length)message('تمت إضافة '+fresh.length+' · مكرر '+dup+' · غير صالح '+bad.length+(bad.length?' — صحّح الروابط المتبقية.':''));
+ else {const notice=$('openStatus');notice.textContent='تمت إضافة '+fresh.length+' من المواقع إلى مواقعي';notice.hidden=false;setTimeout(()=>notice.hidden=true,3500)}
+ if(openNow&&fresh.length)openInside(fresh[0].url)
+}
+async function get94(url,outer,max=1600000,timeout=6300){
+ const ctrl=new AbortController(),abort=()=>ctrl.abort(),timer=setTimeout(abort,timeout);
+ if(outer?.aborted)abort();outer?.addEventListener('abort',abort,{once:true});
+ try{const r=await fetch(url,{signal:ctrl.signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',redirect:'follow'});
+ if(!r.ok||Number(r.headers.get('content-length'))>max)throw Error();
+ const reader=r.body?.getReader();if(!reader){const t=await r.text();if(t.length>max)throw Error();return t}
+ let len=0,out='';const decoder=new TextDecoder();
+ while(true){const {value,done}=await reader.read();if(done)break;if((len+=value.length)>max){reader.cancel();throw Error()}out+=decoder.decode(value,{stream:true})}return out+decoder.decode()
+ }finally{clearTimeout(timer);outer?.removeEventListener('abort',abort)}
+}
+function doc94(html){const t=document.createElement('template');t.innerHTML=html;return t.content}
+function site94(url){const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&!/^(?:[0-9.]+|\[)|(?:^|\.)(?:local|internal|localhost|lan|home|test)$/i.test(u.hostname)}
+function info94(doc,url,html){
+ const pick=s=>doc.querySelector(s)?.getAttribute('content')?.trim(),title=doc.querySelector('title')?.textContent.trim()||'';
+ if(/just a moment|captcha|access denied|checking your browser|cloudflare|403 forbidden/i.test(title))throw Error();
+ const name=(pick('meta[property="og:site_name"]')||pick('meta[name="application-name"]')||title.split(/\s+[|–—-]\s+/)[0]||'').replace(/\s+/g,' ').slice(0,65);
+ const languageControls=[...doc.querySelectorAll('a,button,option,[hreflang],meta[property="og:locale:alternate"]')].slice(0,1800).some(el=>{const text=(el.textContent||'').trim();const lang=(el.getAttribute('hreflang')||el.getAttribute('lang')||el.getAttribute('value')||el.getAttribute('content')||'').trim();return /^(ar|ar[-_][a-z]{2})$/i.test(lang)||/^(العربية|اللغة العربية|عربي|arabic)$/i.test(text)});
+ const ar=!!meta94[url]?.ar||/<html\b[^>]*\blang\s*=\s*["']?ar\b/i.test(html)||/^ar\b/i.test(pick('meta[property="og:locale"]')||'')||/[ء-ي]{3}/.test(title+' '+name)||languageControls;
+ let icon='',cover='';try{const raw=doc.querySelector('link[rel~="apple-touch-icon"],link[rel~="icon"]')?.getAttribute('href');if(raw){const i=new URL(raw,url);if(i.protocol==='https:'&&i.href.length<900)icon=i.href}}catch{}try{const raw=pick('meta[property="og:image"]')||pick('meta[name="twitter:image"]');if(raw){const i=new URL(raw,url);if(i.protocol==='https:'&&!i.username&&!i.password&&i.href.length<2500)cover=i.href}}catch{}
+ let search=null;
+ for(const f of doc.querySelectorAll('form')){const q=f.querySelector('input[type="search"][name],input[name="q"],input[name="s"],input[name="query"],input[name="keyword"],input[name="search"]');
+ if(!q||!q.name||f.method!=='get'||f.querySelector('input[type=password]'))continue;
+ try{const u=new URL(f.getAttribute('action')||url,url);if(u.origin!==new URL(url).origin||u.username||u.password)continue;
+ search={action:u.href,key:q.name,fields:Array.from(f.querySelectorAll('input[type=hidden][name]')).filter(i=>!i.disabled&&!/token|nonce|secret|session|csrf|key/i.test(i.name)).slice(0,12).map(i=>[i.name,i.value])};break}catch{}}
+ meta94[url]={name,ar,icon,cover,search,arabicScanVersion:1,time:Date.now()};return meta94[url]
+}
+async function pool94(list,n,job){let i=0;await Promise.all(Array.from({length:Math.min(n,list.length)},async()=>{while(i<list.length){const k=i++;await job(list[k],k)}}))}
+async function refresh94(urls){
+ await pool94(urls.filter(site94),3,async url=>{try{const h=await get94(url);info94(doc94(h),url,h)}catch{}});
+ save('sora.meta94',meta94);if(urls.length)render()
+}
+let run94=null;
+function stop94(){run94?.abort();run94=null;$('results94').hidden=true;$('results94').replaceChildren()}
+async function search94(q){
+ stop94();if(!q)return;const c=run94=new AbortController(),box=$('results94'),status=node('p','status'),cancel=node('button','remove','إغلاق'),hits=node('div','hit94'),other=node('details'),sum=node('summary');
+ cancel.onclick=stop94;other.append(sum,node('p','note','تُعرض هنا المطابقات التي عُثر عليها فقط.'));box.hidden=false;box.replaceChildren(cancel,status,hits,other);
+ const list=[...new Map(getBuckets().filter(b=>b.id!=='directory').flatMap(b=>b.items).filter(e=>!/(^|\.)(google\.[a-z.]+|bing\.com|duckduckgo\.com)$/i.test(e.host)).map(e=>[e.url,e])).values()].sort((a,b)=>Number(b.ar)-Number(a.ar));
+ let done=0,found=0,miss=0,unavailable=0;const progress=()=>{status.textContent='فحص '+done+' من '+list.length+' · '+found+' نتيجة مؤكدة';sum.textContent='مصادر لم يظهر فيها تطابق ('+miss+')'};progress();
+ const norm=t=>t.toLowerCase().normalize('NFKC').replace(/[\u064b-\u065fـ]/g,'').replace(/[أإآ]/g,'ا'),tokens=norm(q).split(/\s+/);
+ await pool94(list,5,async e=>{
+ if(c.signal.aborted)return;
+ let checked=false,target=e.url,reason='تعذرت قراءة الموقع',matches=[];
+ try{
+ if(!site94(e.url))throw Error();
+ let d,md=meta94[e.url];if(!md?.search||Date.now()-md.time>604800000){const h=await get94(e.url,c.signal);d=doc94(h);md=info94(d,e.url,h)}
+ if(md.search){const u=new URL(md.search.action);if(u.origin!==new URL(e.url).origin)throw Error();for(const [key,value] of md.search.fields||[])u.searchParams.set(key,value);u.searchParams.set(md.search.key,q);target=u.href;d=doc94(await get94(target,c.signal));checked=true;reason='لا توجد مطابقة ظاهرة'}else reason='لم يُكتشف نموذج بحث متوافق';
+ const seen=new Set();for(const a of (d||document.createDocumentFragment()).querySelectorAll('a[href]')){
+ const name=(a.textContent.trim()||a.title||a.querySelector('img')?.alt||'').replace(/\s+/g,' ').slice(0,130);if(!name||!tokens.every(t=>norm(name).includes(t)))continue;
+ try{const u=new URL(a.getAttribute('href'),target);if(u.origin!==new URL(e.url).origin||u.username||u.password||u.href===target||seen.has(u.href))continue;seen.add(u.href);matches.push([name,u.href]);if(matches.length===5)break}catch{}
+ }
+ }catch{}
+ if(c.signal.aborted)return;
+ if(matches.length){for(const [name,url] of matches){const b=card(name,url,()=>openInside(url),meta94[e.url]?.name||e.name);hits.append(b);found++}}
+ else if(checked){miss++}else{unavailable++}
+ done++;progress()
+ });
+ if(!c.signal.aborted){run94=null;save('sora.meta94',meta94);status.textContent=found?`اكتمل البحث · عُثر على ${found} نتيجة في المواقع المطابقة.`:'اكتمل البحث · لم يُعثر على تطابق ظاهر في المواقع التي أمكن فحصها.';sum.textContent='لم يظهر تطابق في '+miss+' · تعذر البحث داخل '+unavailable;other.open=false;render()}
+}
+function boot94(){
+ const b=node('button','remove','مسح المواقع');b.id='erase94';b.onclick=()=>{if(confirm('مسح آخر المواقع فقط؟')){recent=[];save(historyKey,[]);localStorage.removeItem('sora.lastSource.v86');render()}};
+ const grid=node('div','grid');grid.id='sites94';$('historyView').append(node('h3','','آخر المواقع'),b,grid);recent94();
+ $('search94').onsubmit=e=>{e.preventDefault();const field=e.currentTarget.querySelector('input');field.blur();search94(field.value.trim())};
+ $('find').value='';filter();$('saveBtn').textContent='حفظ';$('saveOpen').textContent='حفظ وفتح الأول';
+ const old=sites.map(s=>s.url).filter(u=>{try{return site94(u)&&(!meta94[u]||Date.now()-meta94[u].time>2592000000)}catch{return false}});if(old.length)setTimeout(()=>refresh94(old),500);
+ const pending=new Set();let saveLater;
+ if(typeof IntersectionObserver==='function'){
+ const seen=new Set(),watch=new IntersectionObserver(entries=>{for(const entry of entries){
+ if(!entry.isIntersecting)continue;const url=entry.target.dataset.siteUrl;watch.unobserve(entry.target);
+ if(!url||seen.has(url)||!site94(url)||(meta94[url]?.cover&&meta94[url]?.arabicScanVersion===1&&Date.now()-meta94[url].time<2592000000)||old.includes(url)||new URL(url).search)continue;
+ seen.add(url);pending.add(url)
+ }drain()},{rootMargin:'40px'});
+ let running=0;
+ function drain(){while(pending.size&&running<2&&!document.hidden&&!run94&&document.body.dataset.page==='home'){
+ const url=pending.values().next().value;pending.delete(url);running++;
+ get94(url,null,950000,4800).then(h=>{const md=info94(doc94(h),url,h);
+ for(const row of document.querySelectorAll('.managed-row'))if(row.dataset.siteUrl===url){
+ const item=getBuckets().flatMap(b=>b.items).find(e=>e.url===url);if(!item)continue;
+ const info=row.querySelector('.info');info.querySelector('b').textContent=item.name;
+ if(item.ar&&!info.querySelector('em'))info.append(node('em','arab94','عربي'));else if(!item.ar)info.querySelector('em')?.remove();
+ const oldCard=row.querySelector('.site');if(oldCard){const replacement=card(item.name,url,undefined,item.host);oldCard.replaceWith(replacement)}
+ }
+ clearTimeout(saveLater);saveLater=setTimeout(()=>save('sora.meta94',meta94),400)
+ }).catch(()=>{}).finally(()=>{running--;setTimeout(drain,220)})
+ }}
+ const observe=()=>{watch.disconnect();for(const row of document.querySelectorAll('.managed-row'))if(!seen.has(row.dataset.siteUrl))watch.observe(row);drain()};
+ new MutationObserver(observe).observe(document.body,{attributes:true,attributeFilter:['data-page']});observe();window.observe94=observe
+ }
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot94);else boot94();
+function proxyAuditControls(parent){
+ const card=boxCard(parent),title=txt('h3','فحص البروكسيات كاملة'),hint=txt('p','يحدّث قوائم البروكسيات المعروفة ثم يختبر كل عنوان SOCKS5 وHTTP عليها. العنوان الذي يفشل في ثلاث عمليات فحص كاملة متتالية يُستبعد تلقائيًا؛ إذا عاد للعمل يعيده الفحص. الفحص يعمل والتطبيق مفتوح.'),start=txt('button','فحص كل البروكسيات الآن'),status=txt('p','لم يبدأ الفحص بعد.'),counts=txt('p',''),cancel=txt('button','إيقاف الفحص');
+ status.setAttribute('role','status');cancel.hidden=true;card.append(title,hint,start,cancel,status,counts);parent.append(card);
+ const post=action=>{try{window.webkit.messageHandlers.soraProxyAudit.postMessage({action})}catch{status.textContent='فحص البروكسيات متاح داخل تطبيق SORA على الآيفون.'}};
+ start.onclick=()=>{if(start.dataset.running==='1')return;start.dataset.running='1';start.disabled=true;cancel.hidden=false;status.textContent='جارٍ تحديث القوائم وتجهيز الفحص…';counts.textContent='قد يستغرق الفحص الكامل وقتًا حسب عدد العناوين وسرعة الشبكة.';post('start')};
+ cancel.onclick=()=>{post('cancel');start.dataset.running='0';start.disabled=false;cancel.hidden=true;status.textContent='أُوقف الفحص؛ لم يُستبعد عنوان بسبب الفحص غير المكتمل.'};
+ window.soraProxyAuditUpdate=(state,total,checked,live,quarantined)=>{
+   if(!card.isConnected)return;
+   if(state==='loading'){status.textContent='جارٍ تحديث جميع قوائم المصادر…';return}
+   if(state==='running'){start.dataset.running='1';start.disabled=true;cancel.hidden=false;status.textContent='جارٍ فحص البروكسيات: '+checked.toLocaleString('ar-SA')+' من '+total.toLocaleString('ar-SA');counts.textContent='استجابت حتى الآن '+live.toLocaleString('ar-SA')+' · مستبعدة بعد 3 فحوص فاشلة '+quarantined.toLocaleString('ar-SA');return}
+   start.dataset.running='0';start.disabled=false;cancel.hidden=true;
+   if(state==='finished'){status.textContent=total?'اكتمل الفحص الكامل.':'لم تُرجع المصادر أي بروكسي صالح للفحص.';counts.textContent='تم فحص '+checked.toLocaleString('ar-SA')+' · استجاب '+live.toLocaleString('ar-SA')+' · مستبعد بعد 3 فحوص فاشلة '+quarantined.toLocaleString('ar-SA')}
+   else if(state==='cancelled'){status.textContent='أُوقف الفحص؛ لم تُعتمد نتيجة العناوين التي لم يكتمل فحصها.'}
+   else if(state==='unsupported'){status.textContent='الفحص الكامل للبروكسيات يحتاج iOS 17 أو أحدث.'}
+ };
+}
+const feedList94=[["SOCKS5", "monosans", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt"], ["SOCKS5", "proxmint", "https://raw.githubusercontent.com/proxmint/free-proxy-list/main/proxies/socks5.txt"], ["SOCKS5", "Dahono-com", "https://raw.githubusercontent.com/Dahono-com/free-proxy-list/main/proxies/socks5.txt"], ["HTTP", "monosans", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt"], ["HTTP", "proxmint", "https://raw.githubusercontent.com/proxmint/free-proxy-list/main/proxies/http.txt"], ["HTTP", "Dahono-com", "https://raw.githubusercontent.com/Dahono-com/free-proxy-list/main/proxies/http.txt"], ["SOCKS5", "TheSpeedX", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks5.txt"], ["HTTP", "TheSpeedX", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt"], ["SOCKS5", "hookzof", "https://raw.githubusercontent.com/hookzof/socks5_list/master/proxy.txt"], ["SOCKS5", "roosterkid", "https://raw.githubusercontent.com/roosterkid/openproxylist/main/SOCKS5_RAW.txt"], ["HTTP", "roosterkid", "https://raw.githubusercontent.com/roosterkid/openproxylist/main/HTTPS_RAW.txt"], ["SOCKS5", "officialputuid", "https://raw.githubusercontent.com/officialputuid/KangProxy/KangProxy/socks5/socks5.txt"], ["HTTP", "officialputuid", "https://raw.githubusercontent.com/officialputuid/KangProxy/KangProxy/https/https.txt"], ["SOCKS5", "ALIILAPRO", "https://raw.githubusercontent.com/ALIILAPRO/Proxy/main/socks5.txt"], ["HTTP", "ALIILAPRO", "https://raw.githubusercontent.com/ALIILAPRO/Proxy/main/http.txt"], ["SOCKS5", "proxyscrape", "https://cdn.jsdelivr.net/gh/proxyscrape/free-proxy-list@main/proxies/protocols/socks5/data.txt"], ["HTTP", "proxyscrape", "https://cdn.jsdelivr.net/gh/proxyscrape/free-proxy-list@main/proxies/protocols/http/data.txt"], ["SOCKS5", "proxifly", "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/protocols/socks5/data.txt"], ["HTTP", "proxifly", "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/protocols/http/data.txt"], ["SOCKS5", "FusionProxies", "https://raw.githubusercontent.com/FusionProxies/free-proxy-list/main/proxies/socks5.txt"], ["HTTP", "FusionProxies", "https://raw.githubusercontent.com/FusionProxies/free-proxy-list/main/proxies/http.txt"], ["SOCKS5", "maximilianfeix", "https://raw.githubusercontent.com/maximilianfeix/free-proxy-list/main/socks5.txt"], ["HTTP", "maximilianfeix", "https://raw.githubusercontent.com/maximilianfeix/free-proxy-list/main/http.txt"], ["SOCKS5", "databay-labs", "https://raw.githubusercontent.com/databay-labs/free-proxy-list/master/socks5.txt"], ["HTTP", "databay-labs", "https://raw.githubusercontent.com/databay-labs/free-proxy-list/master/http.txt"], ["SOCKS5", "proxio-io", "https://raw.githubusercontent.com/proxio-io/proxy-list/main/socks5.txt"], ["HTTP", "proxio-io", "https://raw.githubusercontent.com/proxio-io/proxy-list/main/http.txt"], ["SOCKS5", "proxy-free", "https://raw.githubusercontent.com/proxy-free/free-proxy-list/main/socks5.txt"], ["HTTP", "proxy-free", "https://raw.githubusercontent.com/proxy-free/free-proxy-list/main/http.txt"], ["SOCKS5", "hproxy-com", "https://raw.githubusercontent.com/hproxy-com/free-proxy-list/main/socks5.txt"], ["HTTP", "hproxy-com", "https://raw.githubusercontent.com/hproxy-com/free-proxy-list/main/http.txt"], ["SOCKS5", "jetkai", "https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-socks5.txt"], ["HTTP", "jetkai", "https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-http.txt"], ["SOCKS5", "ProxyScrape API", "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&proxy_format=protocolipport&format=text&protocol=socks5"], ["HTTP", "ProxyScrape API", "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&proxy_format=protocolipport&format=text&protocol=http"]];
+function feeds94(parent){
+ const box=node('div','sora-settings-card'),title=node('h3','','تحديث قوائم البروكسي'),hint=node('p','','هذه الشاشة تفحص 34 قائمة عامة للمقارنة، ويمكن تشغيل المقارنة يوميًا عند فتحها. محرك الاتصال يجلب تلقائيًا 94 قائمة معروفة عند الحاجة، ويعيد تحديثها كل 6 ساعات أثناء فتح التطبيق. لا يمكن ضمان اكتشاف كل موقع جديد على الإنترنت؛ إضافة مصدر غير موجود بالقوائم المعروفة تحتاج تحديث التطبيق.'),start=node('button','','فحص وتحديث القوائم'),auto=node('button'),out=node('p'),list=node('div');
+ const savedPrefs=read('sora.feedPrefs94',{skip:[],auto:true}),prefs={skip:Array.isArray(savedPrefs?.skip)?savedPrefs.skip.filter(Number.isInteger):[],auto:savedPrefs?.auto!==false,last:Number(savedPrefs?.last)||0},rawStats=read('sora.feedStats94',{}),stats=rawStats&&typeof rawStats==='object'&&!Array.isArray(rawStats)?rawStats:{};let ctrl;
+ box.append(title,hint,start,auto,out,list);parent.append(box);
+ function draw(){
+ auto.textContent='فحص يومي عند فتح الصفحة · '+(prefs.auto?'مفعّل':'متوقف');list.replaceChildren();
+ for(const kind of ['SOCKS5','HTTP']){
+ const section=node('details'),keys=feedList94.map((v,i)=>i).filter(i=>feedList94[i][0]===kind);
+ section.append(node('summary','',kind+' · '+keys.length+' قائمة'));list.append(section);
+ for(const i of keys){const [,name,url]=feedList94[i],row=node('details'),s=stats[i],off=prefs.skip.includes(i);
+ const label=off?'مستبعد':!s?'لم يُفحص':s.error?'تعذر التحديث':s.count+' عنوانًا';
+ row.append(node('summary','',name+' · '+label),node('p','',url));
+ if(s){row.append(node('p','',new Date(s.time).toLocaleString('ar-SA')+(s.error?' · لم تُحذف آخر نتيجة سليمة':s.added==null?' · أول فحص':' · جديد '+s.added+' · اختفى '+s.lost)));if(s.sample?.length){const ex=node('p','',s.sample.join('  ·  '));ex.dir='ltr';row.append(ex)}}
+ const toggle=node('button','',off?'إعادة للفحص':'استبعاد من الفحص');toggle.disabled=!!ctrl;toggle.onclick=()=>{prefs.skip=off?prefs.skip.filter(k=>k!==i):prefs.skip.concat(i);save('sora.feedPrefs94',prefs);draw()};row.append(toggle);section.append(row)
+ }}
+ }
+ auto.onclick=()=>{prefs.auto=!prefs.auto;save('sora.feedPrefs94',prefs);draw()};
+ start.onclick=async()=>{
+ if(ctrl){ctrl.abort();return}
+ ctrl=new AbortController();const active=feedList94.map((v,i)=>i).filter(i=>!prefs.skip.includes(i));let done=0,ok=0;
+ start.textContent='إيقاف الفحص';draw();out.textContent='جارٍ الفحص…';
+ await pool94(active,3,async i=>{
+ if(!box.isConnected)ctrl.abort();if(ctrl.signal.aborted)return;
+ const prev=stats[i]||{};
+ try{
+ const body=await get94(feedList94[i][2],ctrl.signal,3000000,14500),set=new Set();
+ for(const l of body.split(/\r?\n/)){const m=l.trim().match(/^(?:(?:socks5|https?):\/\/)?(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/i);if(!m||+m[2]<1||+m[2]>65535)continue;
+ const [a,b,c,d]=m[1].split('.').map(Number);if(a>=224||[0,10,127].includes(a)||Math.max(b,c,d)>255||a===169&&b===254||a===172&&b>=16&&b<=31||a===192&&b===168||a===100&&b>=64&&b<=127)continue;
+ set.add(m[1]+':'+m[2])}
+ if(!set.size)throw Error();const ids=Array.from(set).slice(0,1000),before=new Set(prev.ids||[]);
+ stats[i]={count:set.size,time:Date.now(),ids,added:prev.ids?ids.filter(x=>!before.has(x)).length:null,lost:prev.ids?prev.ids.filter(x=>!set.has(x)).length:null,sample:ids.slice(0,6)};ok++
+ }catch{if(!ctrl.signal.aborted)stats[i]={...prev,error:true,time:Date.now()}}
+ if(!ctrl.signal.aborted)out.textContent='فُحصت '+(++done)+' من '+active.length+' · سليمة الصيغة '+ok
+ });
+ out.textContent=(ctrl.signal.aborted?'توقف الفحص':'اكتمل الفحص')+' · '+ok+' من '+done+' قوائم قابلة للقراءة. المقارنة لأول ١٠٠٠ عنوان بكل قائمة.';
+ if(ok&&!ctrl.signal.aborted)prefs.last=Date.now();save('sora.feedPrefs94',prefs);try{localStorage.setItem('sora.feedStats94',JSON.stringify(stats))}catch{out.textContent+=' لم تتوفر مساحة لحفظ المقارنة.'}
+ ctrl=null;start.textContent='فحص وتحديث القوائم';draw()
+ };
+ draw();if(prefs.auto&&Date.now()-(prefs.last||0)>86400000)setTimeout(()=>{if(box.isConnected&&!ctrl)start.click()},350)
+}
+function shield94(parent,last,field,mode){
+ const button=node('button','','مطابقة آخر نافذة مع HaGeZi Pop-Up Ads'),note=node('p','','تنزيل قائمة الحظر ومقارنتها محليًا دون إرسال رابط النافذة. راجع النتيجة قبل إضافة الحظر.');
+ parent.append(button,note);
+ button.onclick=async()=>{let host;try{host=new URL('https://'+last()).hostname}catch{note.textContent='لا توجد نافذة محفوظة للفحص.';return}
+ button.disabled=true;note.textContent='جارٍ تنزيل القائمة…';
+ try{const data=await get94('https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/popupads-onlydomains.txt',null,6500000,15000),set=new Set(data.toLowerCase().split(/\s+/));if(set.size<1000)throw Error();
+ const names=host.split('.');let hit=false;while(names.length>1){if(set.has(names.join('.'))){hit=true;break}names.shift()}
+ if(hit){field.value='https://'+host;mode.value='domain';note.textContent='تمت المطابقة مع '+host+' · راجع النطاق ثم اضغط إضافة للحظر.'}else note.textContent='لم يظهر النطاق في القائمة. لم تتغير قواعد الحظر.'
+ }catch{note.textContent='تعذر تحميل القائمة. بقيت الحماية الحالية مفعّلة.'}finally{button.disabled=false}}
+}
