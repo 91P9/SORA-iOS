@@ -1,9 +1,9 @@
-name: Build SORA 10.0 IPA
+name: Build SORA 10.1 IPA
 
 on:
   workflow_dispatch:
   push:
-    branches: [codex/sora-10.0-previews]
+    branches: [codex/sora-10.1-previews]
 
 permissions:
   contents: read
@@ -18,8 +18,8 @@ jobs:
         run: |
           xcodebuild -version
           xcodebuild -showsdks
-      - name: Extract SORA 10.0 project
-        run: unzip -o SORA-iOS-Xcode-Project-10.0.zip
+      - name: Extract SORA 10.1 project
+        run: unzip -o SORA-iOS-Xcode-Project-10.1.zip
       - name: Build unsigned iPhone app
         run: |
           xcodebuild \
@@ -36,10 +36,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/SORA-Payload/Payload"
           cp -R "$RUNNER_TEMP/SORA-DerivedData/Build/Products/Release-iphoneos/SORAPlayer.app" "$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app"
           cd "$RUNNER_TEMP/SORA-Payload"
-          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-10.0-unsigned.ipa" Payload
+          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-10.1-unsigned.ipa" Payload
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SORA-10.0-unsigned-IPA
-          path: SORA-10.0-unsigned.ipa
+          name: SORA-10.1-unsigned-IPA
+          path: SORA-10.1-unsigned.ipa
           if-no-files-found: error
