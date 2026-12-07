@@ -3,7 +3,7 @@ name: Build SORA 10.1 IPA
 on:
   workflow_dispatch:
   push:
-    branches: [codex/sora-10.1-previews]
+    branches: [codex/sora-10.0-previews]
 
 permissions:
   contents: read
