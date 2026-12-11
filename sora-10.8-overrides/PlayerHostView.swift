@@ -1208,7 +1208,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         if message.webView === home, let request = message.body as? [String: String],
            let raw = request["url"], let url = URL(string: raw),
            ["http","https"].contains(url.scheme ?? ""),
-           let position = Double(request["position"] ?? ""), position.isFinite, position > 2 {
+           let position = Double(request["position"] ?? ""), position.isFinite, position >= 0 {
             open(url, position: position)
             return
         }

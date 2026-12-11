@@ -91,10 +91,10 @@ window.soraRecordProgress = (url, position, duration) => {
 
 function resumeEpisode(episode) {
  const bridge = window.webkit?.messageHandlers?.soraOpen;
- if (bridge && episode.position > 2 && episode.duration - episode.position > 8) {
+ if (bridge && episode.position>2 && episode.duration>0) {
   rememberPosition();
   recordRecent(episode.url);
-  bridge.postMessage({ url: episode.url, position: String(episode.position) });
+  bridge.postMessage({url:episode.url,position:String(episode.duration-episode.position>8?episode.position:0)});
  } else openInside(episode.url);
 }
 
@@ -103,7 +103,7 @@ let resumeDirection = 0;
 function renderResume() {
  const section = el('soraResume');
  if (!section) return;
- const list = episodes.filter(item=>item.position>2 && item.duration-item.position>8).slice(0,6);
+ const list = episodes.filter(item=>item.position>2 && item.duration>0).slice(0,6);
  section.hidden = !list.length;
  if (!list.length) { section.replaceChildren(); resumeSelected=''; return }
  const current = Math.max(0,list.findIndex(item=>item.url===resumeSelected));
@@ -112,12 +112,13 @@ function renderResume() {
  if (section.firstElementChild?.dataset.url===episode.url && section.dataset.count===String(list.length)) {
   section.querySelector('progress').value=episode.position;
   section.querySelector('.sora-resume-meta').textContent=remainingTime(episode);
+  section.querySelector('.sora-resume-play').textContent=episode.duration-episode.position<=8?'↻  إعادة':'▶  أكمل';
   const photo=section.querySelector('.sora-resume-image');
   const source=resumeArt(episode);
   if ((photo?.getAttribute('src')||'')===source) return;
  }
  function remainingTime(item) {
-  return 'باقي ' + Math.ceil((item.duration-item.position)/60).toLocaleString('ar-SA') + ' د';
+  return item.duration-item.position<=8?'شاهدتها':'باقي '+Math.ceil((item.duration-item.position)/60).toLocaleString('ar-SA')+' د';
  }
  function resumeArt(item) {
   const remote=item.remoteImage||item.image||'';
@@ -145,7 +146,7 @@ function renderResume() {
  progress.setAttribute('aria-label','تقدّم المشاهدة');
  info.append(progress);
  const actions=txt('div','','sora-resume-actions');
- const play=txt('button','▶  أكمل','sora-resume-play');
+ const play=txt('button',episode.duration-episode.position<=8?'↻  إعادة':'▶  أكمل','sora-resume-play');
  play.type='button';play.onclick=()=>resumeEpisode(episode);
  const save=txt('button','','sora-resume-save');
  save.type='button';

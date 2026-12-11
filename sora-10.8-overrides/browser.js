@@ -125,7 +125,7 @@ document.addEventListener('click',e=>{const a=e.target?.closest?.('a[href]');if(
 function watch(){if(!document.documentElement)return;let pending=new Set(),timer=0;function drain(){timer=0;const batch=[...pending];const roots=new Set(batch);pending.clear();for(const n of batch){if(!n.isConnected)continue;let covered=false;for(let a=n.parentElement;a;a=a.parentElement){if(roots.has(a)){covered=true;break}}if(covered)continue;cleanup(n)}}const obs=new MutationObserver(records=>{for(const r of records){if(r.type==='attributes'){if(isAdElement(r.target))r.target.remove();continue}for(const n of r.addedNodes)if(n.nodeType===1)pending.add(n)}if(pending.size&&!timer)timer=setTimeout(drain,180)});function start(){obs.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});for(const n of document.querySelectorAll('iframe[src],script[src],img[src]'))if(isAdElement(n))n.remove()}start();addEventListener('pagehide',()=>{obs.disconnect();clearTimeout(timer);timer=0;pending.clear()});addEventListener('pageshow',e=>{if(e.persisted)start()})}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',watch,{once:true});else watch();
 // SORA 5.3: preserve the site's playback attributes and fullscreen APIs.
 function soraFixPage(){const root=document.documentElement;if(!root)return;installStyle();
- if(!document.getElementById('sora-caption-font-v72')){const s=document.createElement('style');s.id='sora-caption-font-v72';s.textContent='video.sora-captions-v72::cue {font-size:clamp(14px,2.8vw,20px)!important;line-height:1.22!important;text-shadow:0 1px 3px #000c!important}';(document.head||root).append(s)}if(!document.getElementById('sora50fixed')){const st=document.createElement('style');st.id='sora50fixed';st.textContent='html{-webkit-text-size-adjust:100%;touch-action:pan-y;overflow-x:clip;max-width:100%}body{overflow-x:clip;max-width:100%}img,video,iframe,canvas{max-width:100%}body>main,body>section{min-width:0;max-width:100%} input:not([type=range]):focus,textarea:focus,select:focus{font-size: max(16px, 1em)!important}';(document.head||root).appendChild(st)}}
+ if(!document.getElementById('sora-caption-font-v72')){const s=document.createElement('style');s.id='sora-caption-font-v72';s.textContent='video.sora-captions-v72::cue {font-size:clamp(14px,2.8vw,20px)!important;line-height:1.22!important;color:#fff!important;background-color:#090910c2!important;text-shadow:0 1px 3px #000c!important}';(document.head||root).append(s)}if(!document.getElementById('sora50fixed')){const st=document.createElement('style');st.id='sora50fixed';st.textContent='html{-webkit-text-size-adjust:100%;touch-action:pan-y;overflow-x:clip;max-width:100%}body{overflow-x:clip;max-width:100%}img,video,iframe,canvas{max-width:100%}body>main,body>section{min-width:0;max-width:100%} input:not([type=range]):focus,textarea:focus,select:focus{font-size: max(16px, 1em)!important}';(document.head||root).appendChild(st)}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',soraFixPage,{once:true});else soraFixPage();
 // Block page pinch, not video fullscreen APIs.
 for(const n of ['touchstart','touchmove'])addEventListener(n,e=>{if(e.touches.length>1&&e.cancelable&&!document.fullscreenElement&&!document.webkitFullscreenElement)e.preventDefault()},{capture:true,passive:false});
@@ -248,6 +248,7 @@ function captionClearance(v,footer){
  const cueOriginals=new Map(), nodeOriginals=new Map();
  const updateScheduled={value:false};
  let currentCuePct=null, currentTextPx=null;
+ const seenTrackSizes=new WeakMap();
  function rememberCue(c){if(!cueOriginals.has(c))cueOriginals.set(c,{line:c.line,snapToLines:c.snapToLines,lineAlign:c.lineAlign})}
  function clearNode(n,old){for(const [key,record] of old.saved){if(record.value)n.style.setProperty(key,record.value,record.priority);else n.style.removeProperty(key)}}
  function restore(){
@@ -285,14 +286,18 @@ function captionClearance(v,footer){
   // A cue's default line is AUTO, which can be momentarily rendered at the
   // bottom of the viewport before an active-cue-only change. Pre-position
   // every known cue and keep it positioned until the player is closed.
-  if(currentCuePct===null||Math.abs(currentCuePct-pos.percent)>.45){currentCuePct=pos.percent}
+  const moved=currentCuePct===null||Math.abs(currentCuePct-pos.percent)>.45;
+  if(moved)currentCuePct=pos.percent;
   for(const track of nativeTracks(v)){
    if(track.mode==='disabled')continue;
    if(!nativeTrackListeners.has(track)){
     const listener=()=>{if(!updateScheduled.value){updateScheduled.value=true;requestAnimationFrame(()=>{updateScheduled.value=false;update()})}};
     try{track.addEventListener('cuechange',listener);nativeTrackListeners.set(track,listener)}catch{}
    }
-   for(const cue of Array.from(track.cues||track.activeCues||[])){
+   const total=track.cues?.length;
+   const needsFullPass=moved||seenTrackSizes.get(track)!==total;
+   seenTrackSizes.set(track,total);
+   for(const cue of Array.from((needsFullPass?track.cues:track.activeCues)||[])){
     if(!('line'in cue))continue;
     const original=cueOriginals.get(cue)||{line:cue.line,snapToLines:cue.snapToLines,lineAlign:cue.lineAlign};
     const bottom=original.line==='auto'||(typeof original.line==='number'&&(original.snapToLines?original.line<0:original.line>=60));
@@ -683,7 +688,7 @@ function restorePosition() {
  if (!pendingResume || Date.now()>pendingResume.expires) { pendingResume=null; return }
  const video=episodeVideo();
  if(!video||!video.seekable.length||video.duration-pendingResume.position<8)return;
- const position=pendingResume.position;
+ const position=pendingResume.position===0?video.seekable.start(0):pendingResume.position;
  if(position<video.seekable.start(0)||position>video.seekable.end(video.seekable.length-1))return;
  try { video.currentTime=position; pendingResume=null } catch {}
 }
