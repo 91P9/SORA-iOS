@@ -220,3 +220,142 @@ body .sora-tabs{height:70px;min-height:70px!important;left:14px;right:14px;botto
 .sora-tabs button[aria-selected=true] svg{transform:scale(1.12)}
 .sora-tabs .sora-lens{top:5px;bottom:5px;width:calc((100% - 10px)/4);border-radius:30px!important;background:linear-gradient(145deg,#ffffff61,#ffffff17 60%,#ffffff20)!important;border:1px solid #ffffff65!important;box-shadow:inset 0 1px 2px #ffffff9c,0 3px 12px #0005;transition:right .4s cubic-bezier(.2,.8,.2,1);will-change:right}
 html.sora-reduce-motion .sora-tabs button,html.sora-reduce-motion .sora-tabs button svg{transition:none!important}
+
+/* SORA 11 home, search and settings */
+body {
+ color: #f7f4ee;
+ --sora-amber: #efbd7e;
+}
+body main {
+ padding-top: max(14px, env(safe-area-inset-top));
+}
+body[data-page]:not([data-page="home"]) main > header {
+ display: none;
+}
+body main > header {
+ min-height: 44px;
+ margin-bottom: 12px;
+}
+body main > header .brand {
+ letter-spacing: .12em;
+ font-size: 17px;
+}
+body main > header #toggle {
+ min-height: 44px;
+ border-radius: 14px;
+ background: #efbd7e;
+ color: #241a13;
+ font-weight: 700;
+}
+body #search94 {
+ display: flex;
+ align-items: stretch;
+ gap: 8px;
+ margin: 0 0 14px;
+}
+#search94 input {
+ min-width: 0;
+ flex: 1;
+ min-height: 48px;
+ padding-inline: 13px;
+ border-radius: 14px;
+ color: inherit;
+ background: #17171e;
+ border: 1px solid #ffffff26;
+}
+#search94 button {
+ padding-inline: 16px;
+ color: var(--sora-amber);
+ background: #373021;
+ border: 1px solid #e9bc7850;
+ border-radius: 14px;
+}
+body.sora-search-active .sora-source-catalog,
+body.sora-search-active .sora-resume { display: none; }
+body #results94 {
+ padding: 14px;
+ border-radius: 18px;
+ background: #17171e !important;
+}
+.sora-search-header { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.sora-search-header h2 { margin:0; font-size:19px; }
+.sora-search-close { min-height:44px; padding:0 12px; color:var(--sora-amber); background:transparent; border:0; }
+.sora-search-status { margin:8px 0 14px; font-size:13px; color:#cbc4bf; }
+.sora-search-source + .sora-search-source { border-top:1px solid #ffffff20; padding-top:10px; }
+.sora-search-source h3 { font-size:13px; color:var(--sora-amber); margin:6px 0 3px; }
+.sora-search-result {
+ display:block; width:100%; min-height:44px; text-align:start; padding:7px 3px;
+ background:none; border:0; color:#faf5f0; font:inherit; overflow-wrap:anywhere;
+}
+.sora-search-result:active { color:var(--sora-amber); }
+.sora-resume { margin:0 0 20px; }
+.sora-resume-button {
+ position:relative; isolation:isolate; overflow:hidden;
+ display:flex; align-items:end; justify-content:space-between; gap:12px;
+ width:100%; min-height:128px; border:1px solid #e8b87b44; border-radius:20px; padding:17px;
+ background:radial-gradient(ellipse at 18% 0%,#9b674a90,transparent 62%),#20171a;
+ color:#fff; text-align:start; font:inherit;
+}
+.sora-resume-image {
+ position:absolute; z-index:-2; inset:0; width:100%; height:100%; object-fit:cover;
+}
+.sora-resume-button::after {
+ content:''; position:absolute; z-index:-1; inset:0; background:linear-gradient(0deg,#101018ee,transparent 80%);
+}
+.sora-resume-labels { display:grid; gap:5px; }
+.sora-resume-labels small { font-size:12px; color:#ffd5a5; }
+.sora-resume-labels strong { font-size:19px; overflow-wrap:anywhere; }
+.sora-resume-play {
+ flex:none; width:44px; height:44px; display:grid; place-items:center;
+ color:#241a13; background:#efbd7e; border-radius:50%;
+}
+:root[data-sora-layout="2"] .sora-resume-button { min-height:66px; }
+:root[data-sora-layout="2"] .sora-resume-image { opacity:.28; }
+:root[data-sora-layout="2"] #allView .managed-row .site { min-height:64px !important; }
+:root[data-sora-layout="2"] #allView .site-visual { width:36px !important;height:36px !important; }
+:root[data-sora-layout="1"] #allView :is(.grid,#personal) { grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
+:root[data-sora-layout="1"] #allView .site-visual { min-height:70px; aspect-ratio:1.22; }
+:root[data-sora-layout="1"] #allView .site .info { min-height:47px; padding:8px; }
+:root[data-sora-layout="1"] #allView .site .info b { font-size:12px; }
+:root[data-sora-layout="1"] #allView .site .info small { display:none; }
+:root[data-sora-layout="3"] #allView .managed-row .site {
+ min-height:100px !important; border-radius:16px !important;
+ background:linear-gradient(145deg,#302329,#18171e) !important;
+}
+:root[data-sora-layout="3"] #allView .site-visual { width:84px !important; height:64px !important; }
+body .sora-tabs {
+ min-height:62px !important; height:62px; border-color:#ffffff30 !important;
+}
+body .sora-tabs, body .sora-tabs button {
+ touch-action:none; user-select:none; -webkit-touch-callout:none;
+}
+body .sora-tabs .sora-lens {
+ border-color:#efbd7e66 !important;
+ background:linear-gradient(150deg,#efbd7e47,#ffffff15 57%,#efbd7e17) !important;
+ transition:right .28s cubic-bezier(.22,.8,.25,1),box-shadow .16s ease;
+}
+body .sora-tabs.sora-tab-hold .sora-lens {
+ box-shadow:inset 0 1px 4px #ffe0aab0,0 0 18px #ffcb6555 !important;
+}
+body.sora-subpage #sora86Settings > .sora-view-title { display:none; }
+.sora-settings-group-title { margin:17px 2px 8px; color:#e6ba85; font-size:12px; font-weight:600; }
+body .sora-settings-list {
+ gap:0; border-radius:16px; overflow:hidden;
+ background:#191920 !important; border:1px solid #ffffff19 !important;
+}
+body .sora-settings-list > button {
+ min-height:52px !important; padding:7px 12px !important; border-radius:0 !important;
+ box-shadow:none !important; background:none !important; border:0 !important;
+}
+body .sora-settings-list > button + button { border-top:1px solid #ffffff14 !important; }
+body .sora-settings-card {
+ border-radius:16px !important; background:#202029 !important; border-color:#ffffff1c !important;
+ box-shadow:none !important; margin-block:10px; padding:14px;
+}
+body .sora-settings-card h3 { font-size:16px; margin:0 0 8px; }
+body .sora-settings-card p { line-height:1.55; font-size:13px; }
+html.sora-reduce-motion { --sora-photo:var(--sora-photo-still) !important; }
+@media(prefers-reduced-motion:reduce) {
+ html { --sora-photo:var(--sora-photo-still) !important; }
+ body .sora-tabs .sora-lens { transition:none !important; }
+}

@@ -19,6 +19,20 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private let glassBarBackground = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
     private let sourceDock = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
     private let sourceDockStack = UIStackView()
+    private let dockSections = ["home", "recent", "fav", "settings"]
+    private let dockSelection = UIView()
+    private var dockIndex: Int?
+    private var searchTasks: [String: Task<Void, Never>] = [:]
+    private lazy var searchSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.urlCache = nil
+        config.timeoutIntervalForRequest = 8
+        config.timeoutIntervalForResource = 9
+        return URLSession(configuration: config, delegate: SoraSearchRedirectPolicy(), delegateQueue: nil)
+    }()
     private let sourceDockRestore = UIButton(type: .system)
     private var sourceDockCollapsed = false
     private let titleLabel = UILabel()
@@ -414,6 +428,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             c.userContentController.add(self, name: "soraChrome")
             c.userContentController.add(self, name: "soraBlocklist")
             c.userContentController.add(self, name: "soraProxyAudit")
+            c.userContentController.add(self, name: "soraSearch")
         } else {
             c.userContentController.add(self, name: "soraHistory")
             c.userContentController.add(self, name: "soraPopup")
@@ -478,7 +493,13 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             glassBarBackground.topAnchor.constraint(equalTo: bar.topAnchor),
             glassBarBackground.bottomAnchor.constraint(equalTo: bar.bottomAnchor)
         ])
-        let more = control("ellipsis", "خيارات الموقع", #selector(options)); let reload = control("arrow.clockwise", "تحديث", #selector(refresh)); let back = control("chevron.right", "رجوع", #selector(goBack))
+        let more = control("ellipsis", "خيارات الموقع", nil)
+        more.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] complete in
+            complete(self?.siteMenu() ?? [])
+        }])
+        more.showsMenuAsPrimaryAction = true
+        let reload = control("arrow.clockwise", "تحديث", #selector(refresh))
+        let back = control("chevron.right", "رجوع", #selector(goBack))
         refreshButton = reload
         titleLabel.text = "SORA"; titleLabel.textColor = .white; titleLabel.textAlignment = .center; titleLabel.font = .systemFont(ofSize: 16, weight: .semibold); titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -498,6 +519,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             bar.trailingAnchor.constraint(equalTo: barContainer.trailingAnchor)
         ])
         stack.addArrangedSubview(barContainer); stack.addArrangedSubview(home); stack.addArrangedSubview(browser); browser.isHidden = true
+        barContainer.isHidden = true
         configureSourceDock()
         applyChromeGlass99(chromeGlassLevel99, tint: nil)
         if let u = Bundle.main.url(forResource: "index", withExtension: "html") { home.loadFileURL(u, allowingReadAccessTo: u.deletingLastPathComponent()) }
@@ -574,7 +596,17 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         hide.layer.cornerRadius = 17
         hide.layer.borderWidth = 0.7
         hide.layer.borderColor = UIColor.white.withAlphaComponent(0.32).cgColor
+        dockSelection.isUserInteractionEnabled = false
+        dockSelection.backgroundColor = UIColor(red: 0.96, green: 0.73, blue: 0.43, alpha: 0.22)
+        dockSelection.layer.cornerRadius = 23
+        dockSelection.layer.cornerCurve = .continuous
+        dockSelection.isHidden = true
+        sourceDock.contentView.addSubview(dockSelection)
         sourceDock.contentView.addSubview(sourceDockStack)
+        let slide = UILongPressGestureRecognizer(target: self, action: #selector(slideSourceDock(_:)))
+        slide.minimumPressDuration = 0.24
+        slide.allowableMovement = 13
+        sourceDockStack.addGestureRecognizer(slide)
         NSLayoutConstraint.activate([
             sourceDockStack.leadingAnchor.constraint(equalTo: sourceDock.contentView.leadingAnchor, constant: 40),
             sourceDockStack.trailingAnchor.constraint(equalTo: sourceDock.contentView.trailingAnchor, constant: -7),
@@ -646,6 +678,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
     deinit {
         proxyFeedRefreshTimer?.invalidate()
+        for task in searchTasks.values { task.cancel() }
         NotificationCenter.default.removeObserver(self)
     }
     override func viewSafeAreaInsetsDidChange() {
@@ -653,17 +686,52 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         // Extend the app background edge-to-edge, keeping controls below the Dynamic Island.
         bar.layoutMargins = UIEdgeInsets(top: max(8, view.safeAreaInsets.top + 7), left: 14, bottom: 8, right: 14)
     }
-    private func control(_ image: String, _ label: String, _ action: Selector) -> UIButton {
-        let b = UIButton(type: .system); b.setImage(UIImage(systemName: image), for: .normal); b.tintColor = .white
-        b.backgroundColor = UIColor.white.withAlphaComponent(0.06); b.layer.cornerRadius = 15; b.layer.borderWidth = 0.7; b.layer.borderColor = UIColor.white.withAlphaComponent(0.17).cgColor
-        b.widthAnchor.constraint(equalToConstant: 44).isActive = true; b.heightAnchor.constraint(equalToConstant: 44).isActive = true
-        b.accessibilityLabel = label; b.addTarget(self, action: action, for: .touchUpInside); return b
+    @objc private func slideSourceDock(_ gesture: UILongPressGestureRecognizer) {
+        let point = gesture.location(in: sourceDockStack)
+        let items = sourceDockStack.arrangedSubviews
+        guard let first = items.first, let last = items.last,
+              let index = items.indices.min(by: {
+                  abs(items[$0].frame.midX - point.x) < abs(items[$1].frame.midX - point.x)
+              }) else { return }
+        switch gesture.state {
+        case .began, .changed:
+            let left = min(first.frame.midX, last.frame.midX)
+            let right = max(first.frame.midX, last.frame.midX)
+            let center = CGPoint(x: min(right, max(left, point.x)), y: sourceDockStack.bounds.midY)
+            dockSelection.bounds = items[index].bounds.insetBy(dx: 3, dy: 5)
+            dockSelection.center = sourceDockStack.convert(center, to: sourceDock.contentView)
+            dockSelection.isHidden = false
+            if dockIndex != index { UISelectionFeedbackGenerator().selectionChanged() }
+            dockIndex = index
+        case .ended:
+            dockSelection.isHidden = true
+            dockIndex = nil
+            if sourceDockStack.bounds.insetBy(dx: -22, dy: -24).contains(point) {
+                showSources(section: dockSections[index])
+            }
+        case .cancelled, .failed:
+            dockSelection.isHidden = true
+            dockIndex = nil
+        default: break
+        }
+    }
+    private func control(_ image: String, _ label: String, _ action: Selector?) -> UIButton {
+        let button = UIButton(type: .system)
+        button.setImage(UIImage(systemName: image), for: .normal)
+        button.tintColor = .white
+        button.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        button.accessibilityLabel = label
+        if let action { button.addTarget(self, action: action, for: .touchUpInside) }
+        return button
     }
     @objc private func showHomeSources() {
         showSources(section: "home")
     }
     private func showSources(section: String) {
         let returningFromSite = !browser.isHidden
+        cinema = false
+        barContainer.isHidden = true
         if !browser.isHidden { browser.stopLoading(); browser.loadHTMLString("", baseURL: nil); browser.isHidden = true; home.isHidden = false; originalURL = nil }
         sourceDock.isHidden = true; sourceDockRestore.isHidden = true
         sourceDockCollapsed = false
@@ -746,7 +814,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         siteRoot = url; pendingPageURL = url
         recoveryRunning = false; proxyInUse = false; recoveryCount = 0; pageLoaded = false
         automaticConnection.reset()
-        home.isHidden = true; browser.isHidden = false; titleLabel.text = "SORA"
+        home.isHidden = true; browser.isHidden = false
+        barContainer.isHidden = false
+        titleLabel.text = url.host ?? "SORA"
         sourceDockRestore.isHidden = true; sourceDock.alpha = 1; sourceDock.transform = .identity; sourceDock.isHidden = false
         sourceDockCollapsed = false
         setBrowserDockInset(true)
@@ -807,50 +877,66 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         ].contains(ns.code)
     }
 
-    @objc private func options() {
-        let a = UIAlertController(title: browser.isHidden ? "المواقع" : "خيارات الموقع", message: nil, preferredStyle: .actionSheet)
-        if browser.isHidden { a.addAction(UIAlertAction(title: "فحص المواقع", style: .default) { _ in self.refresh() }) }
-        else {
-            a.addAction(UIAlertAction(title: "إغلاق الإعلان", style: .default) { _ in self.browser.evaluateJavaScript("window.soraCloseAd?.()") { value, _ in if (value as? Bool) != true { self.notice("لم يُكتشف إعلان قابل للإغلاق") } } })
-            if let popup = lastPopup {
-                a.addAction(UIAlertAction(title: "نسخ رابط آخر نافذة منبثقة", style: .default) { _ in
-                    UIPasteboard.general.string = popup.absoluteString
-                })
-                a.addAction(UIAlertAction(title: "حظر آخر نافذة منبثقة", style: .destructive) { _ in
-                    self.confirmPopupBlock(popup)
-                })
+    private func siteMenu() -> [UIMenuElement] {
+        func action(_ title: String, _ icon: String, handler: @escaping (BrowserController) -> Void) -> UIAction {
+            UIAction(title: title, image: UIImage(systemName: icon)) { [weak self] _ in
+                guard let self else { return }
+                handler(self)
             }
-            a.addAction(UIAlertAction(title: "تجربة اتصال بديل", style: .default) { _ in
-                if let url = self.browser.url ?? self.siteRoot { self.recoveryCount = 0; self.retryWithAlternative(url) }
-            })
-            a.addAction(UIAlertAction(title: "استخدام مشغل الموقع الأصلي", style: .default) { _ in
-                self.browser.evaluateJavaScript("window.soraUseOriginal90?.()")
-            })
-            a.addAction(UIAlertAction(title: "استخدام مشغل SORA", style: .default) { _ in
-                self.browser.evaluateJavaScript("window.soraUseCustom90?.()")
-            })
-            if proxyInUse {
-                a.addAction(UIAlertAction(title: "العودة إلى الاتصال المباشر", style: .default) { _ in
-                    let url = self.browser.url ?? self.siteRoot
-                    self.pageGeneration += 1; self.automaticConnection.reset()
-                    self.recoveryRunning = false; self.proxyInUse = false; self.recoveryCount = 0
-                    if let url { self.browser.load(URLRequest(url: url)) }
-                })
-            }
-            if let popup = lastPopup, !isBlockedURL(popup) {
-                a.addAction(UIAlertAction(title: "فتح آخر نافذة في نفس الصفحة", style: .default) { _ in
-                    let confirm = UIAlertController(title: "فتح نافذة", message: popup.host ?? "رابط خارجي", preferredStyle: .alert)
-                    confirm.addAction(UIAlertAction(title: "فتح", style: .default) { _ in
-                        if !self.isBlockedURL(popup) { self.browser.load(URLRequest(url: popup)) }
-                    })
-                    confirm.addAction(UIAlertAction(title: "إلغاء", style: .cancel))
-                    self.present(confirm, animated: true)
-                })
-            }
-            a.addAction(UIAlertAction(title: "تحديث الصفحة", style: .default) { _ in self.refresh() })
-            a.addAction(UIAlertAction(title: "العودة إلى المواقع", style: .default) { _ in self.showHomeSources() })
         }
-        a.addAction(UIAlertAction(title: "إلغاء", style: .cancel)); a.popoverPresentationController?.sourceView = bar; a.popoverPresentationController?.sourceRect = bar.bounds; present(a, animated: true)
+        let player = UIMenu(title: "المشغّل", image: UIImage(systemName: "play.rectangle"), children: [
+            action("مشغّل سورا", "play.circle") { $0.browser.evaluateJavaScript("window.soraUseCustom90?.()") },
+            action("مشغّل الموقع", "safari") { $0.browser.evaluateJavaScript("window.soraUseOriginal90?.()") }
+        ])
+        var network: [UIMenuElement] = [
+            action("جرّب اتصالًا بديلًا", "arrow.triangle.2.circlepath") { controller in
+                guard let url = controller.browser.url ?? controller.siteRoot else { return }
+                controller.recoveryCount = 0
+                controller.retryWithAlternative(url)
+            }
+        ]
+        if proxyInUse {
+            network.append(action("الاتصال المباشر", "wifi") { controller in
+                guard let url = controller.browser.url ?? controller.siteRoot else { return }
+                controller.pageGeneration += 1
+                controller.automaticConnection.reset()
+                controller.recoveryRunning = false
+                controller.proxyInUse = false
+                controller.recoveryCount = 0
+                controller.browser.load(URLRequest(url: url))
+            })
+        }
+        var protection: [UIMenuElement] = [
+            action("إغلاق الإعلان", "xmark.circle") { controller in
+                controller.browser.evaluateJavaScript("window.soraCloseAd?.()") { [weak controller] value, _ in
+                    if (value as? Bool) != true { controller?.notice("لم يُكتشف إعلان قابل للإغلاق") }
+                }
+            }
+        ]
+        if let popup = lastPopup {
+            protection.append(action("نسخ آخر رابط منبثق", "doc.on.doc") { _ in
+                UIPasteboard.general.string = popup.absoluteString
+            })
+            protection.append(action("حظر آخر نافذة منبثقة", "hand.raised") { $0.confirmPopupBlock(popup) })
+            if !isBlockedURL(popup) {
+                protection.append(action("فتح آخر نافذة منبثقة", "arrow.up.right.square") { controller in
+                    let confirmation = UIAlertController(title: "فتح نافذة", message: popup.host, preferredStyle: .alert)
+                    confirmation.addAction(UIAlertAction(title: "فتح", style: .default) { [weak controller] _ in
+                        guard let controller, !controller.isBlockedURL(popup) else { return }
+                        controller.browser.load(URLRequest(url: popup))
+                    })
+                    confirmation.addAction(UIAlertAction(title: "إلغاء", style: .cancel))
+                    controller.present(confirmation, animated: true)
+                })
+            }
+        }
+        return [
+            action("تحديث الصفحة", "arrow.clockwise") { $0.refresh() },
+            player,
+            UIMenu(title: "الاتصال", image: UIImage(systemName: "wifi"), children: network),
+            UIMenu(title: "الحماية", image: UIImage(systemName: "shield"), children: protection),
+            action("العودة إلى المواقع", "house") { $0.showHomeSources() }
+        ]
     }
     private func confirmPopupBlock(_ url: URL) {
         let host = Self.normalizedBlockDomain(url.absoluteString) ?? ""
@@ -931,6 +1017,32 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         lastMediaRecovery = Date(); mediaRecoveryKey = key
         retryWithAlternative(page, validationURL: mediaURL ?? frameURL, media: mediaURL != nil, playbackFailure: true)
     }
+    private func handleSearchRequest(_ body: Any) {
+        guard let request = body as? [String: String], let id = request["id"],
+              id.count <= 16, id.allSatisfy({ $0.isASCII && $0.isNumber }) else { return }
+        if request["action"] == "cancel" {
+            searchTasks.removeValue(forKey: id)?.cancel()
+            return
+        }
+        guard searchTasks[id] == nil else { return }
+        guard searchTasks.count < 8, let raw = request["url"], raw.utf8.count < 4000,
+              let url = URL(string: raw), SoraSearchRedirectPolicy.allows(url) else {
+            sendSearchResponse(id, html: "")
+            return
+        }
+        searchTasks[id] = Task { [weak self, searchSession = self.searchSession] in
+            let html = await SoraSearchRedirectPolicy.read(url, using: searchSession)
+            guard !Task.isCancelled, let self else { return }
+            self.searchTasks[id] = nil
+            self.sendSearchResponse(id, html: html)
+        }
+    }
+
+    private func sendSearchResponse(_ id: String, html: String) {
+        home.callAsyncJavaScript("window.soraSearchResponse?.(id,html)", arguments: ["id": id, "html": html],
+                                 in: nil, in: .page, completionHandler: nil)
+    }
+
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         if message.name == "soraPreview", message.webView === home, message.frameInfo.isMainFrame, let url = message.body as? String { if url == "__clear__" { previews?.clear() } else { previews?.request(url) }; return }
         if message.name == "soraMedia", message.webView === browser { handleMedia(message); return }
@@ -939,6 +1051,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
            let url = URL(string: raw) { rememberPopup(url); return }
         if message.name == "soraBlocklist", message.webView === home, message.frameInfo.isMainFrame {
             handleBlocklist(message.body); return
+        }
+        if message.name == "soraSearch", message.webView === home, message.frameInfo.isMainFrame {
+            handleSearchRequest(message.body)
+            return
         }
         if message.name == "soraProxyAudit", message.webView === home, message.frameInfo.isMainFrame {
             handleProxyAudit(message.body); return
@@ -1860,5 +1976,45 @@ final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
             completion(raw, "data:image/jpeg;base64," + data.base64EncodedString())
         } else { completion(raw, nil) }
         pump()
+    }
+}
+
+
+private final class SoraSearchRedirectPolicy: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    static func allows(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil, url.port == nil,
+              let host = url.host?.lowercased(), host.contains("."),
+              let suffix = host.split(separator: ".").last, suffix.first?.isLetter == true else { return false }
+        return !["local", "internal", "localhost", "lan", "home", "test"].contains(String(suffix))
+    }
+
+    static func read(_ url: URL, using session: URLSession) async -> String {
+        do {
+            var request = URLRequest(url: url)
+            request.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")
+            let (bytes, response) = try await session.bytes(for: request)
+            let limit = 1_500_000
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+                  http.mimeType?.contains("html") == true,
+                  http.expectedContentLength <= Int64(limit) else { return "" }
+            var data = Data()
+            for try await byte in bytes {
+                if data.count == limit { return "" }
+                data.append(byte)
+            }
+            return String(decoding: data, as: UTF8.self)
+        } catch {
+            return ""
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        guard let original = task.originalRequest?.url, let target = request.url,
+              Self.allows(target), original.host?.lowercased() == target.host?.lowercased() else {
+            completionHandler(nil)
+            return
+        }
+        completionHandler(request)
     }
 }
