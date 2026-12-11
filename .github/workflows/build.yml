@@ -1,8 +1,8 @@
-name: Build SORA 11.1 IPA
+name: Build SORA 11.2 IPA
 on:
   workflow_dispatch:
   push:
-    branches: [codex/sora-11.1]
+    branches: [codex/sora-11.2]
 permissions:
   contents: read
 jobs:
@@ -18,7 +18,7 @@ jobs:
           cp sora-10.7-overrides/sora86.css SORA-iOS-Xcode-Project/SORAPlayer/Resources/
           cp sora-10.8-overrides/browser.js SORA-iOS-Xcode-Project/SORAPlayer/Resources/
           cp sora-10.8-overrides/PlayerHostView.swift sora-10.8-overrides/SORAPlayerApp.swift SORA-iOS-Xcode-Project/SORAPlayer/
-          sed -i '' 's/MARKETING_VERSION = 10.3/MARKETING_VERSION = 11.1/g; s/CURRENT_PROJECT_VERSION = 1003/CURRENT_PROJECT_VERSION = 1101/g' SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj/project.pbxproj
+          sed -i '' 's/MARKETING_VERSION = 10.3/MARKETING_VERSION = 11.2/g; s/CURRENT_PROJECT_VERSION = 1003/CURRENT_PROJECT_VERSION = 1102/g' SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj/project.pbxproj
           node --check SORA-iOS-Xcode-Project/SORAPlayer/Resources/browser.js
           node --check SORA-iOS-Xcode-Project/SORAPlayer/Resources/sora86.js
       - name: Build unsigned iPhone app
@@ -29,9 +29,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/SORA-Payload/Payload"
           cp -R "$RUNNER_TEMP/SORA-DerivedData/Build/Products/Release-iphoneos/SORAPlayer.app" "$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app"
           cd "$RUNNER_TEMP/SORA-Payload"
-          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-11.1-unsigned.ipa" Payload
+          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-11.2-unsigned.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: SORA-11.1-unsigned-IPA
-          path: SORA-11.1-unsigned.ipa
+          name: SORA-11.2-unsigned-IPA
+          path: SORA-11.2-unsigned.ipa
           if-no-files-found: error

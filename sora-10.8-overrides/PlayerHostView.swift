@@ -26,6 +26,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var zoomAllowed = false
     private var dockFeedback = UISelectionFeedbackGenerator()
     private var searchTasks: [String: Task<Void, Never>] = [:]
+    private var backgroundWork: [String: UIBackgroundTaskIdentifier] = [:]
+    private var proxyAuditSnapshot = ("idle", 0, 0, 0, 0)
+    private var adRefreshState = "idle"
+    private var adRefreshUserInitiated = false
     private lazy var searchSession: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
@@ -221,20 +225,57 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let popup = lastPopup.flatMap { Self.normalizedBlockPath($0.absoluteString) ?? Self.normalizedBlockDomain($0.absoluteString) } ?? ""
         home?.callAsyncJavaScript("window.soraBlocklistUpdate?.(domains,ready,message,paths,popup)", arguments: ["domains": customDomains, "ready": shieldReady && baselineShield != nil, "message": message, "paths": customPaths, "popup": popup], in: nil, in: .page, completionHandler: nil)
     }
+    private func keepWorking(_ name: String, expiration: @escaping () -> Void) {
+        guard backgroundWork[name] == nil else { return }
+        let id = UIApplication.shared.beginBackgroundTask(withName: "SORA." + name) { [weak self] in
+            self?.finishBackgroundWork(name)
+            expiration()
+        }
+        if id != .invalid { backgroundWork[name] = id }
+    }
+
+    private func finishBackgroundWork(_ name: String) {
+        if let id = backgroundWork.removeValue(forKey: name) { UIApplication.shared.endBackgroundTask(id) }
+    }
+
+    private func showActivity(_ text: String) {
+        home?.callAsyncJavaScript("window.publishActivity112?.(text)", arguments: ["text":text],
+                                  in: nil, in: .page, completionHandler: nil)
+    }
+
     private func publishProxyAudit(_ state: String, total: Int, checked: Int, live: Int, quarantined: Int) {
+        proxyAuditSnapshot = (state,total,checked,live,quarantined)
+        if state != "loading" && state != "running" { finishBackgroundWork("proxies") }
         home?.callAsyncJavaScript("window.soraProxyAuditUpdate?.(state,total,checked,live,quarantined)",
                                   arguments: ["state": state, "total": total, "checked": checked, "live": live, "quarantined": quarantined],
                                   in: nil, in: .page, completionHandler: nil)
     }
+
     private func handleProxyAudit(_ body: Any) {
-        guard let action = (body as? [String: String])?["action"] else { return }
-        if action == "cancel" {
+        guard let request = body as? [String: String], let action = request["action"] else { return }
+        switch action {
+        case "cancel":
             automaticConnection.cancelProxyAudit()
             publishProxyAudit("cancelled", total: 0, checked: 0, live: 0, quarantined: 0)
-        } else if action == "start" {
+        case "start":
+            keepWorking("proxies") { [weak self] in
+                guard let self else { return }
+                self.automaticConnection.cancelProxyAudit()
+                let (_,total,checked,live,quarantined) = self.proxyAuditSnapshot
+                self.publishProxyAudit("paused", total: total, checked: checked, live: live, quarantined: quarantined)
+            }
             automaticConnection.auditAllProxies { [weak self] state, total, checked, live, quarantined in
                 self?.publishProxyAudit(state, total: total, checked: checked, live: live, quarantined: quarantined)
             }
+        case "status":
+            let (state,total,checked,live,quarantined) = proxyAuditSnapshot
+            publishProxyAudit(state, total: total, checked: checked, live: live, quarantined: quarantined)
+        case "manualList", "manualAdd", "manualRemove":
+            let message = automaticConnection.updateManualProxy(action: action, value: request["value"] ?? "")
+            home?.callAsyncJavaScript("window.soraManualProxies?.(values,message)",
+                                      arguments: ["values":automaticConnection.manualProxies, "message":message],
+                                      in: nil, in: .page, completionHandler: nil)
+        default: break
         }
     }
     private var baselineShield: WKContentRuleList?
@@ -246,50 +287,91 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let escaped = NSRegularExpression.escapedPattern(for: hostname)
         return ["trigger": ["url-filter": "^https?://([^/:@?#]+\\.)?" + escaped + "[/:?#]"], "action": ["type": "block"]]
     }
-    private func installBaselineShield(force: Bool = false) {
-        refreshRemoteAdShieldIfNeeded()
-        guard (force || baselineShield == nil), !baselineCompiling else { return }
-        let cachedRemote = UserDefaults.standard.stringArray(forKey: remoteAdHostsKey) ?? UserDefaults.standard.stringArray(forKey: "sora.remoteAdHosts.v95") ?? []
-        let domains = Set(Self.nativeAdHosts).union(cachedRemote)
-        let rules = domains.sorted().map { domainShieldRule($0) }
+    private func installBaselineShield() {
+        guard baselineShield == nil, !baselineCompiling else { return }
+        let cached = UserDefaults.standard.stringArray(forKey: remoteAdHostsKey) ??
+            UserDefaults.standard.stringArray(forKey: "sora.remoteAdHosts.v95") ?? []
+        compileShield(cached) { [weak self] ok in
+            if !ok && !cached.isEmpty { self?.compileShield([]) { _ in } }
+        }
+    }
+
+    private func compileShield(_ remote: [String], completion: @escaping (Bool) -> Void) {
+        let domains = Set(Self.nativeAdHosts).union(remote)
+        let rules = domains.sorted().map(domainShieldRule)
         guard let payload = try? JSONSerialization.data(withJSONObject: rules),
-              let encoded = String(data: payload, encoding: .utf8) else { return }
+              let encoded = String(data: payload, encoding: .utf8) else { completion(false); return }
         baselineCompiling = true
-        let identifier = "sora-native-baseline-95-\(domains.count)-\(encoded.hashValue.magnitude)"
-        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: identifier, encodedContentRuleList: encoded) { [weak self] result, error in
+        let hash = SHA256.hash(data: payload).prefix(12).map { String(format: "%02x", $0) }.joined()
+        let name = "sora-ad-shield-112-" + hash
+        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: name, encodedContentRuleList: encoded) { [weak self] list, _ in
             DispatchQueue.main.async {
-                guard let self = self else { return }
+                guard let self else { return }
                 self.baselineCompiling = false
-                if let result = result {
-                    if let previous = self.baselineShield { self.browser.configuration.userContentController.remove(previous) }
-                    self.browser.configuration.userContentController.add(result)
-                    self.baselineShield = result
-                    self.publishShield()
-                } else { print("SORA baseline shield:", error as Any) }
+                guard let list else { completion(false); return }
+                let controller = self.browser.configuration.userContentController
+                if let old = self.baselineShield { controller.remove(old) }
+                controller.add(list)
+                self.baselineShield = list
+                self.publishShield()
+                completion(true)
             }
         }
     }
-    private func refreshRemoteAdShieldIfNeeded() {
-        let last = (UserDefaults.standard.object(forKey: remoteAdListUpdatedKey) as? Date) ?? (UserDefaults.standard.object(forKey: "sora.remoteAdListUpdated.v95") as? Date) ?? .distantPast
-        guard Date().timeIntervalSince(last) >= 86400 else { return }
-        var request = URLRequest(url: remoteAdListURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
-        request.setValue("SORA-AdShield/9.7", forHTTPHeaderField: "User-Agent")
+
+    private func publishAdRefresh() {
+        let last = (UserDefaults.standard.object(forKey: remoteAdListUpdatedKey) as? Date)?.timeIntervalSince1970 ?? 0
+        home?.callAsyncJavaScript("window.soraAdRefresh112?.(state,last)",
+                                  arguments: ["state":adRefreshState,"last":last], in: nil, in: .page, completionHandler: nil)
+    }
+
+    private func refreshRemoteAdShieldIfNeeded(force: Bool = false) {
+        let last = (UserDefaults.standard.object(forKey: remoteAdListUpdatedKey) as? Date) ?? .distantPast
+        if force { adRefreshUserInitiated = true }
+        guard adRefreshState != "loading" else { publishAdRefresh(); return }
+        guard !baselineCompiling else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.refreshRemoteAdShieldIfNeeded(force: force) }
+            return
+        }
+        guard force || Date().timeIntervalSince(last) >= 86400 else { return }
+        adRefreshState = "loading"
+        publishAdRefresh()
+        keepWorking("ad-blocklist") { [weak self] in self?.showActivity("تحديث الحجب بانتظار الرجوع لسورا") }
+        let request = URLRequest(url: remoteAdListURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
         session.dataTask(with: request) { [weak self] data, response, error in
-            guard let self = self, error == nil, (response as? HTTPURLResponse)?.statusCode == 200,
-                  let data, data.count <= 6_500_000, let text = String(data: data, encoding: .utf8) else { return }
             var parsed = Set<String>()
-            for raw in text.split(whereSeparator: \.isNewline).prefix(50000) {
-                let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !line.isEmpty, !line.hasPrefix("#"), !line.hasPrefix("!") else { continue }
-                if let host = Self.normalizedBlockDomain(String(line)) { parsed.insert(host) }
-                if parsed.count >= 25000 { break }
+            if error == nil, (response as? HTTPURLResponse)?.statusCode == 200,
+               let data, data.count <= 6_500_000, let text = String(data: data, encoding: .utf8) {
+                for raw in text.split(whereSeparator: \.isNewline).prefix(50000) {
+                    let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !line.hasPrefix("#"), !line.hasPrefix("!"), let host = Self.normalizedBlockDomain(line) {
+                        parsed.insert(host)
+                    }
+                    if parsed.count >= 25000 { break }
+                }
             }
-            guard parsed.count >= 1000 else { return }
-            let old = Set(UserDefaults.standard.stringArray(forKey: self.remoteAdHostsKey) ?? [])
-            UserDefaults.standard.set(Array(parsed).sorted(), forKey: self.remoteAdHostsKey)
-            UserDefaults.standard.set(Date(), forKey: self.remoteAdListUpdatedKey)
-            if parsed != old { DispatchQueue.main.async { self.installBaselineShield(force: true) } }
+            let candidate = parsed.sorted()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard candidate.count >= 1000 else { self.finishAdRefresh(false); return }
+                let previous = UserDefaults.standard.stringArray(forKey: self.remoteAdHostsKey)
+                if candidate == previous, self.baselineShield != nil { self.finishAdRefresh(true); return }
+                self.compileShield(candidate) { [weak self] ok in
+                    guard let self else { return }
+                    if ok { UserDefaults.standard.set(candidate, forKey: self.remoteAdHostsKey) }
+                    self.finishAdRefresh(ok)
+                }
+            }
         }.resume()
+    }
+
+    private func finishAdRefresh(_ ok: Bool) {
+        if ok { UserDefaults.standard.set(Date(), forKey: remoteAdListUpdatedKey) }
+        finishBackgroundWork("ad-blocklist")
+        adRefreshState = ok ? "finished" : "failed"
+        publishAdRefresh()
+        if adRefreshUserInitiated { showActivity(ok ? "اكتمل تحديث الحجب" : "تعذّر تحديث الحجب") }
+        adRefreshUserInitiated = false
     }
     private func installNativeShield() {
         installBaselineShield()
@@ -329,6 +411,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private func handleBlocklist(_ body: Any) {
         guard let request = body as? [String: String], let action = request["action"] else { return }
         if action == "list" { publishShield(); return }
+        if action == "refreshStatus" { publishAdRefresh(); return }
+        if action == "refresh" { refreshRemoteAdShieldIfNeeded(force: true); return }
         if action == "removeStored" || action == "removeRelated" {
             guard let entry = request["value"], let type = request["type"],
                   ["domain", "path"].contains(type) else { return }
@@ -432,6 +516,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             c.userContentController.add(self, name: "soraBlocklist")
             c.userContentController.add(self, name: "soraProxyAudit")
             c.userContentController.add(self, name: "soraSearch")
+            c.userContentController.add(self, name: "soraActivity")
             c.userContentController.add(self, name: "soraZoom")
         } else {
             c.userContentController.add(self, name: "soraHistory")
@@ -678,6 +763,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     @objc private func refreshNetworkSourcesIfNeeded() {
         automaticConnection.refreshFeedsIfNeeded()
         installBaselineShield()
+        refreshRemoteAdShieldIfNeeded()
+        home?.evaluateJavaScript("window.soraResumeSearch112?.()")
     }
     deinit {
         proxyFeedRefreshTimer?.invalidate()
@@ -1056,6 +1143,18 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
            let url = URL(string: raw) { rememberPopup(url); return }
         if message.name == "soraBlocklist", message.webView === home, message.frameInfo.isMainFrame {
             handleBlocklist(message.body); return
+        }
+        if message.name == "soraActivity", message.webView === home, message.frameInfo.isMainFrame,
+           let details = message.body as? [String: String], details["kind"] == "search" {
+            if details["state"] == "start" {
+                keepWorking("search") { [weak self] in
+                    guard let self else { return }
+                    self.home?.evaluateJavaScript("window.soraPauseSearch112?.()")
+                    for task in self.searchTasks.values { task.cancel() }
+                    self.searchTasks.removeAll()
+                }
+            } else if details["state"] == "finish" { finishBackgroundWork("search") }
+            return
         }
         if message.name == "soraSearch", message.webView === home, message.frameInfo.isMainFrame {
             handleSearchRequest(message.body)
@@ -1671,7 +1770,31 @@ private final class SORAAutomaticConnection {
         func set(_ value: [Endpoint], at index: Int) { lock.lock(); lists[index] = value; lock.unlock() }
         func snapshot() -> [[Endpoint]] { lock.lock(); defer { lock.unlock() }; return lists }
     }
-    private func candidates(_ completion: @escaping ([Endpoint]) -> Void, forceRefresh: Bool = false) {
+    private let manualProxyKey = "sora.manualProxies112"
+    private var manuallyAddedEndpoints: [Endpoint] {
+        (UserDefaults.standard.stringArray(forKey: manualProxyKey) ?? []).compactMap { Endpoint($0) }
+    }
+    var manualProxies: [String] { manuallyAddedEndpoints.map(\.key) }
+
+    func updateManualProxy(action: String, value: String) -> String {
+        guard action != "manualList" else { return "" }
+        guard value.utf8.count < 128, let endpoint = Endpoint(value) else {
+            return "أدخل عنوان IPv4 عامًا مع المنفذ ونوع SOCKS5 أو HTTP"
+        }
+        var values = manuallyAddedEndpoints
+        if action == "manualAdd" {
+            guard !values.contains(endpoint) else { return "البروكسي موجود" }
+            guard values.count < 50 else { return "الحد الأقصى 50 بروكسي" }
+            values.append(endpoint)
+        } else { values.removeAll { $0 == endpoint } }
+        UserDefaults.standard.set(values.map(\.key), forKey: manualProxyKey)
+        return action == "manualAdd" ? "تمت الإضافة" : "تمت الإزالة"
+    }
+    private func candidates(_ onResult: @escaping ([Endpoint]) -> Void, forceRefresh: Bool = false) {
+        let completion: ([Endpoint]) -> Void = { [weak self] values in
+            var seen = Set<Endpoint>()
+            onResult(((self?.manuallyAddedEndpoints ?? []) + values).filter { seen.insert($0).inserted })
+        }
         if !forceRefresh, Date().timeIntervalSince(cacheDate) < 900 && !cache.isEmpty { completion(cache); return }
         if forceRefresh { freshFeedWaiters.append(completion) }
         else if !cache.isEmpty { completion(cache) }
@@ -1919,7 +2042,7 @@ final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
     private let directory: URL
     init(host: UIView, completion: @escaping (String, String?) -> Void) {
         self.host = host; self.completion = completion
-        directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("SoraPreviews103", isDirectory: true)
+        directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("SoraPreviews112", isDirectory: true)
         super.init()
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
@@ -1978,7 +2101,7 @@ final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
             if error != nil || (result as? Bool == true) { self.finish(nil); return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self, weak webView] in
                 guard let self, let webView, self.current === webView, self.generation == token else { return }
-                let config = WKSnapshotConfiguration(); config.rect = CGRect(x: 0, y: 0, width: webView.bounds.width, height: min(240, webView.bounds.height)); config.snapshotWidth = NSNumber(value: 900)
+                let config = WKSnapshotConfiguration(); config.rect = CGRect(x: 0, y: 0, width: webView.bounds.width, height: min(435, webView.bounds.height)); config.snapshotWidth = NSNumber(value: 520)
                 webView.takeSnapshot(with: config) { [weak self] image, _ in
                     guard let self, self.generation == token else { return }
                     self.finish(image.flatMap { self.isUseful($0) ? $0.jpegData(compressionQuality: 0.78) : nil })
@@ -1997,7 +2120,7 @@ final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
         }
         guard rendered else { return false }
         let levels = stride(from: 0, to: pixels.count, by: 4).map { max(pixels[$0], pixels[$0+1], pixels[$0+2]) }
-        return levels.contains { $0 > 14 }
+        return (levels.max() ?? 0) - (levels.min() ?? 0) > 30
     }
     private func finish(_ data: Data?) {
         guard let raw = active else { return }
@@ -2006,7 +2129,7 @@ final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
             try? data.write(to: path(raw), options: .atomic)
             let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
             let sorted = files.sorted { ((try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast) > ((try? $1.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast) }
-            for file in sorted.dropFirst(30) { try? FileManager.default.removeItem(at: file) }
+            for file in sorted.dropFirst(96) { try? FileManager.default.removeItem(at: file) }
             completion(raw, "data:image/jpeg;base64," + data.base64EncodedString())
         } else { completion(raw, nil) }
         pump()
