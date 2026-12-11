@@ -67,7 +67,7 @@ window.soraRecordEpisode=entry=>{
  let image=safeImage(String(entry.image||''))?String(entry.image):'';
  const old=episodes.find(e=>e.url===url);
  if(!image&&old)image=old.image;
- const item={url,title,image,remoteImage:image,host,date:Date.now()};
+ const item={...old,url,title,image,remoteImage:image,host,date:Date.now()};
  episodes=[item,...episodes.filter(e=>e.url!==url)].slice(0,4);saveEpisodes();
  const fi=favoriteEpisodes.findIndex(e=>e.url===url);if(fi>=0){favoriteEpisodes[fi]={...favoriteEpisodes[fi],title,host,image:image||favoriteEpisodes[fi].image};persistFavoriteEpisodes()}
  renderEpisodes();renderFavoriteEpisodes();
@@ -78,33 +78,60 @@ window.soraEpisodeImage=(url,image)=>{
  episodes[i].image=image;saveEpisodes();renderEpisodes();
  const fi=favoriteEpisodes.findIndex(e=>e.url===url);if(fi>=0){favoriteEpisodes[fi].image=image;persistFavoriteEpisodes();renderFavoriteEpisodes()}
 };
+window.soraRecordProgress = (url, position, duration) => {
+ const item = episodes.find(episode => episode.url === url);
+ if (!item || !Number.isFinite(position) || !Number.isFinite(duration) || duration <= 0) return;
+ item.position = Math.max(0, Math.min(position, duration));
+ item.duration = duration;
+ episodes = [item, ...episodes.filter(episode => episode !== item)];
+ saveEpisodes();
+ renderResume();
+};
+
+function resumeEpisode(episode) {
+ const bridge = window.webkit?.messageHandlers?.soraOpen;
+ if (bridge && episode.position > 2 && episode.duration - episode.position > 8) {
+  rememberPosition();
+  recordRecent(episode.url);
+  bridge.postMessage({ url: episode.url, position: String(episode.position) });
+ } else openInside(episode.url);
+}
+
 function renderResume() {
  const section = el('soraResume');
  if (!section) return;
- const last = episodes[0];
+ const last = episodes.find(episode => episode.position > 2 && episode.duration - episode.position > 8);
  section.hidden = !last;
  section.replaceChildren();
  if (!last) return;
  const button = txt('button', '', 'sora-resume-button');
  button.type = 'button';
  const labels = txt('span', '', 'sora-resume-labels');
- labels.append(txt('small', 'أكمل المشاهدة'), txt('strong', last.title));
+ const remaining = Math.ceil((last.duration - last.position) / 60);
+ labels.append(txt('small', 'أكمل المشاهدة'), txt('strong', last.title),
+  txt('span', 'باقي ' + remaining.toLocaleString('ar-SA') + ' د', 'sora-resume-meta'));
+ const progress = document.createElement('progress');
+ progress.max = last.duration;
+ progress.value = last.position;
+ progress.setAttribute('aria-label','تقدّم المشاهدة');
+ labels.append(progress);
  button.append(labels, txt('span', '▶', 'sora-resume-play'));
  if (safeImage(last.image || '')) {
   const cover = new Image();
   cover.alt = '';
   cover.src = last.image;
   cover.className = 'sora-resume-image';
-  cover.onerror = () => cover.remove();
+  cover.onerror = () => { cover.remove(); button.classList.remove('has-art'); };
+  button.classList.add('has-art');
   button.prepend(cover);
  }
- button.onclick = () => openInside(last.url);
+ button.onclick = () => resumeEpisode(last);
  section.append(button);
 }
 function renderEpisodes(){renderResume();const grid=el('historyGrid');if(!grid)return;grid.replaceChildren();
  if(!episodes.length){grid.append(txt('p','افتح صفحة حلقة لتظهر هنا مع صورتها ورابطها.','empty'));return}
  for(const a of episodes){const card=document.createElement('div');card.className='sora-recent-card';
- const cover=document.createElement('button');cover.className='sora-recent-cover';cover.type='button';cover.setAttribute('aria-label','افتح '+a.title);cover.onclick=()=>openInside(a.url);
+ const cover=document.createElement('button');cover.className='sora-recent-cover';cover.type='button';cover.setAttribute('aria-label','افتح '+a.title);cover.onclick=()=>resumeEpisode(a);
  if(a.image&&safeImage(a.image)){const image=document.createElement('img');image.src=a.image;image.alt=a.title;image.loading='lazy';image.onerror=()=>{image.remove();fallback()};cover.append(image)}else fallback();
  function fallback(){const box=document.createElement('div');box.className='sora-fallback';let icon=document.createElement('img');icon.src='https://www.google.com/s2/favicons?domain='+encodeURIComponent(a.host)+'&sz=128';icon.alt='';box.append(icon,txt('small','الصورة غير متاحة من الموقع'));cover.append(box)}
  const badge=txt('span','متابعة ›','sora-recent-ep');cover.append(badge);
@@ -118,7 +145,7 @@ function renderEpisodes(){renderResume();const grid=el('historyGrid');if(!grid)r
 }
 function renderFavoriteEpisodes(){const grid=el('sora86FavWorksGrid');if(!grid)return;grid.replaceChildren();
  if(!favoriteEpisodes.length){grid.append(txt('p','احفظ حلقة من آخر مشاهدة بالضغط على القلب.','empty'));return}
- for(const a of favoriteEpisodes){const item=document.createElement('div');item.className='sora-recent-card';const cover=document.createElement('button');cover.className='sora-recent-cover';cover.onclick=()=>openInside(a.url);
+ for(const a of favoriteEpisodes){const item=document.createElement('div');item.className='sora-recent-card';const cover=document.createElement('button');cover.className='sora-recent-cover';cover.onclick=()=>resumeEpisode(a);
  if(a.image&&safeImage(a.image)){const img=document.createElement('img');img.src=a.image;img.alt=a.title;img.onerror=()=>img.remove();cover.append(img)}
  else{const icon=txt('div',a.title,'sora-fallback');cover.append(icon)}
  const info=document.createElement('div');info.className='sora-recent-details';const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;align-items:center';const del=txt('button','♥','sora-recent-action');del.setAttribute('aria-label','إزالة الحلقة من المفضلة');del.onclick=()=>{favoriteEpisodes=favoriteEpisodes.filter(e=>e.url!==a.url);persistFavoriteEpisodes();renderFavoriteEpisodes();renderEpisodes()};row.append(txt('small',a.host),del);info.append(txt('b',a.title),row);item.append(cover,info);grid.append(item)}
@@ -126,7 +153,7 @@ function renderFavoriteEpisodes(){const grid=el('sora86FavWorksGrid');if(!grid)r
 function reducedMotion(){return localStorage.getItem('sora.reducedMotion.v86')==='1'||matchMedia('(prefers-reduced-motion: reduce)').matches}
 function setNavPosition(index,animate=true){const l=el('soraLens86');if(!l)return;l.style.transition=animate&&!reducedMotion()?'':'none';l.style.right=(index*25)+'%';l.style.transform='scale(1)'}
 function setTab86(tab,scroll=true){let value=['home','recent','fav','settings'].includes(tab)?tab:'home';
- document.body.dataset.page=value;if(value!=='home'){el('formPanel').hidden=true;el('toggle').setAttribute('aria-expanded','false');window.stop94?.()}try{activeTab=value;save(tabKey,value)}catch{}
+ document.body.dataset.page=value;if(value!=='home'){el('formPanel').hidden=true;el('toggle').setAttribute('aria-expanded','false'); }try{activeTab=value;save(tabKey,value)}catch{}
  if(el('homeView'))el('homeView').hidden=true;
  if(el('allView'))el('allView').hidden=value!=='home';
  if(el('favView'))el('favView').hidden=value!=='fav';
@@ -193,25 +220,31 @@ function navGesture() {
    setTab86(buttons[index].dataset.tab);
   } else setNavPosition(navIndex);
  }
+ function beginSlide(x) {
+  if (!press) return;
+  clearTimeout(press.timer);
+  press.active = true;
+  bar.classList.add('sora-tab-hold');
+  try { bar.setPointerCapture(press.id) } catch {}
+  slide({ clientX:x });
+ }
  bar.addEventListener('pointerdown', event => {
   const button = event.target.closest('button[data-tab]');
   if (!button || !event.isPrimary || event.button !== 0) return;
   const index = buttons.indexOf(button);
   ignoreClick = false;
   press = { id: event.pointerId, index, x: event.clientX, y: event.clientY, active: false };
-  press.timer = setTimeout(() => {
-   if (!press) return;
-   press.active = true;
-   bar.classList.add('sora-tab-hold');
-   try { bar.setPointerCapture(press.id) } catch {}
-   slide({ clientX: center(button) });
-   haptic();
-  }, 240);
+  press.timer = setTimeout(() => beginSlide(center(button)), 150);
  });
  bar.addEventListener('pointermove', event => {
   if (!press || event.pointerId !== press.id) return;
   if (press.active) slide(event);
-  else if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 12) end(event, false);
+  else {
+   const dx = Math.abs(event.clientX - press.x);
+   const dy = Math.abs(event.clientY - press.y);
+   if (dx >= 5 && dx > dy) beginSlide(event.clientX);
+   else if (dy > 12 && dy > dx) end(event, false);
+  }
  });
  bar.addEventListener('pointerup', event => end(event, true));
  bar.addEventListener('pointercancel', event => end(event, false));
@@ -227,10 +260,11 @@ function renderSettingsRoot() {
  const box = el('sora86SettingsBody');
  if (!box) return;
  box.replaceChildren();
+ const zoom = localStorage.getItem('sora.zoom.v111') === '1';
  const groups = [
-  ['التجربة', [['أوضاع العرض', '', 'layout'], ['المظهر والخلفية', '', 'themes'], ['ستوديو المشغّل', '', 'studio']]],
+  ['المشاهدة', [['ستوديو المشغّل', 'الطولي والعرضي وملء الشاشة', 'studio'], ['أوضاع العرض', '', 'layout'], ['المظهر والخلفية', '', 'themes']]],
   ['التصفح', [['الاتصال والبروكسي', '', 'network'], ['حجب الإعلانات', '', 'shield'], ['إدارة المواقع', '', 'manage']]],
-  ['التطبيق', [['الأداء وإمكانية الوصول', '', 'performance'], ['النسخ الاحتياطي', '', 'backup']]]
+  ['التطبيق', [['الأداء وإمكانية الوصول', zoom ? 'تكبير الصفحات مفعّل' : '', 'performance'], ['النسخ الاحتياطي', '', 'backup']]]
  ];
  for (const [title, rows] of groups) {
   box.append(txt('h3', title, 'sora-settings-group-title'));
@@ -263,7 +297,7 @@ function settingsPage(page){if(!subpage)settingsRootScroll=window.scrollY;subpag
  window.scrollTo({top:0,behavior:'instant'});if(!reducedMotion())box.animate([{opacity:.68,transform:'translateX(10px)'},{opacity:1,transform:'translateX(0)'}],{duration:230,easing:'cubic-bezier(.2,.75,.25,1)'});
 }
 window.soraNavigateBack99=()=>{
-  if(!el('results94').hidden){window.stop94?.();return true}
+  if(document.body.dataset.page==='home'&&!el('results94').hidden){window.stop94?.();return true}
  if(document.body.dataset.page==='settings'){
   if(subpage){returnSettingsRoot();const box=el('sora86SettingsBody');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)box?.animate([{opacity:.7,transform:'translateX(-10px)'},{opacity:1,transform:'translateX(0)'}],{duration:220,easing:'cubic-bezier(.2,.75,.25,1)'});return true}
   setTab86('home');return true;
@@ -381,7 +415,7 @@ const c=boxCard(parent);c.append(txt('h3','حماية SORA'),txt('p','حجب ا�
    }
  };blocklistView87();blocklistRequest87('list');
  shield94(custom,()=>lastPopup88,field,mode);custom.append(txt('p','حذف قاعدة لا يحذف القواعد الأخرى المتداخلة. يمكنك إلغاء كل الحظر المخصص للنطاق عند وجود نطاق ومسار محظورين. حدّث الصفحة بعد التغيير عند الحاجة. لا يحجب الإعلان المدمج داخل الفيديو نفسه.','sora-disclaimer'))}
-function performanceSettings(parent){const preview=boxCard(parent),previewToggle=txt('button',''),previewClear=txt('button','حذف صور المعاينات المحفوظة');preview.append(txt('h3','معاينات المواقع'),txt('p','تُجهّز صور للمواقع الظاهرة تدريجياً دون مشاركة جلسات الدخول، وتُحفظ على هذا الجهاز. قد لا تتوفر لبعض المواقع.'));const showPreview=()=>{const enabled=soraPreviewsEnabled();previewToggle.textContent=enabled?'✓ معاينات المواقع مفعّلة':'تفعيل معاينات المواقع';previewToggle.setAttribute('aria-pressed',String(enabled))};previewToggle.onclick=()=>{localStorage.setItem('sora.previews.enabled.v10',soraPreviewsEnabled()?'0':'1');showPreview();render()};previewClear.onclick=()=>{soraPreviewMemory.clear();soraPreviewRetry.clear();try{window.webkit?.messageHandlers?.soraPreview?.postMessage('__clear__')}catch{};render();previewClear.textContent='تم حذف الصور المحفوظة'};preview.append(previewToggle,previewClear);showPreview();const c=boxCard(parent);c.append(txt('h3','توفير الطاقة'));const toggle=document.createElement('button');let reduced=localStorage.getItem('sora.reducedMotion.v86')==='1';const show=()=>{toggle.textContent=reduced?'✓ تقليل حركة الواجهة':'تفعيل تقليل حركة الواجهة';document.documentElement.style.setProperty('--sora-motion',reduced?'0':'1');document.documentElement.classList.toggle('sora-reduce-motion',reduced)};toggle.onclick=()=>{reduced=!reduced;localStorage.setItem('sora.reducedMotion.v86',reduced?'1':'0');show()};show();c.append(toggle,txt('p','تخفف الحركة عند التنقل؛ لا تؤثر على تشغيل الفيديو.'));const textCard=boxCard(parent),selection=document.createElement('button');let selectable=localStorage.getItem('sora.textSelection.v97')!=='0';const apply=()=>{document.documentElement.classList.toggle('sora-text-selection',selectable);selection.textContent=selectable?'✓ السماح بتحديد النص ونسخه':'منع تحديد النص';selection.setAttribute('aria-pressed',String(selectable))};textCard.append(txt('h3','تحديد النص'),txt('p','اختر هل تريد تحديد النصوص ونسخها داخل واجهة SORA.'));selection.onclick=()=>{selectable=!selectable;localStorage.setItem('sora.textSelection.v97',selectable?'1':'0');apply()};textCard.append(selection);apply()}
+function performanceSettings(parent){const zoomCard=boxCard(parent),label=txt('label',''),zoomToggle=document.createElement('input');zoomToggle.type='checkbox';zoomToggle.checked=localStorage.getItem('sora.zoom.v111')==='1';label.append(zoomToggle,document.createTextNode(' تكبير الصفحات بالإصبع'));zoomCard.append(label);zoomToggle.onchange=()=>{localStorage.setItem('sora.zoom.v111',zoomToggle.checked?'1':'0');applyPageZoom()};const preview=boxCard(parent),previewToggle=txt('button',''),previewClear=txt('button','حذف صور المعاينات المحفوظة');preview.append(txt('h3','معاينات المواقع'),txt('p','تُجهّز صور للمواقع الظاهرة تدريجياً دون مشاركة جلسات الدخول، وتُحفظ على هذا الجهاز. قد لا تتوفر لبعض المواقع.'));const showPreview=()=>{const enabled=soraPreviewsEnabled();previewToggle.textContent=enabled?'✓ معاينات المواقع مفعّلة':'تفعيل معاينات المواقع';previewToggle.setAttribute('aria-pressed',String(enabled))};previewToggle.onclick=()=>{localStorage.setItem('sora.previews.enabled.v10',soraPreviewsEnabled()?'0':'1');showPreview();render()};previewClear.onclick=()=>{soraPreviewMemory.clear();soraPreviewRetry.clear();try{window.webkit?.messageHandlers?.soraPreview?.postMessage('__clear__')}catch{};render();previewClear.textContent='تم حذف الصور المحفوظة'};preview.append(previewToggle,previewClear);showPreview();const c=boxCard(parent);c.append(txt('h3','توفير الطاقة'));const toggle=document.createElement('button');let reduced=localStorage.getItem('sora.reducedMotion.v86')==='1';const show=()=>{toggle.textContent=reduced?'✓ تقليل حركة الواجهة':'تفعيل تقليل حركة الواجهة';document.documentElement.style.setProperty('--sora-motion',reduced?'0':'1');document.documentElement.classList.toggle('sora-reduce-motion',reduced)};toggle.onclick=()=>{reduced=!reduced;localStorage.setItem('sora.reducedMotion.v86',reduced?'1':'0');show()};show();c.append(toggle,txt('p','تخفف الحركة عند التنقل؛ لا تؤثر على تشغيل الفيديو.'));const textCard=boxCard(parent),selection=document.createElement('button');let selectable=localStorage.getItem('sora.textSelection.v97')!=='0';const apply=()=>{document.documentElement.classList.toggle('sora-text-selection',selectable);selection.textContent=selectable?'✓ السماح بتحديد النص ونسخه':'منع تحديد النص';selection.setAttribute('aria-pressed',String(selectable))};textCard.append(txt('h3','تحديد النص'),txt('p','اختر هل تريد تحديد النصوص ونسخها داخل واجهة SORA.'));selection.onclick=()=>{selectable=!selectable;localStorage.setItem('sora.textSelection.v97',selectable?'1':'0');apply()};textCard.append(selection);apply()}
 function sectionSettings98(parent){
  const card=boxCard(parent);
  card.append(txt('h3','ترتيب قوائم الرئيسية'));
@@ -483,7 +517,14 @@ function studioSettings(parent){studioHistory=[];studioFuture=[];studioDraft=clo
  slider(dimensions,'العرض',Math.round(a.w),12,300,n=>{a.w=n;const item=preview.querySelector('.sora-studio-item[data-id="'+a.id+'"]');if(item)item.style.width=Math.min(preview.clientWidth*.95,n)+'px'});slider(dimensions,'الارتفاع',Math.round(a.h),5,90,n=>{a.h=n;const item=preview.querySelector('.sora-studio-item[data-id="'+a.id+'"]');if(item)item.style.height=n+'px'})}
  drawStudio();
 }
-function init(){const brand=document.querySelector('main>.kicker');if(brand)brand.textContent='SORA / '+(window.__soraAppVersion||'—');themeApply();document.documentElement.classList.toggle('sora-text-selection',localStorage.getItem('sora.textSelection.v97')!=='0');keyboardNavigation();navGesture();const navs=document.querySelectorAll('.sora-tabs [data-tab]');
+function applyPageZoom() {
+ const allowed=localStorage.getItem('sora.zoom.v111')==='1';
+ document.querySelector('meta[name="viewport"]').content=allowed?
+  'width=device-width, initial-scale=1, viewport-fit=cover':
+  'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
+ window.webkit?.messageHandlers?.soraZoom?.postMessage({allowed});
+}
+function init(){applyPageZoom();const brand=document.querySelector('main>.kicker');if(brand)brand.textContent='SORA / '+(window.__soraAppVersion||'—');themeApply();document.documentElement.classList.toggle('sora-text-selection',localStorage.getItem('sora.textSelection.v97')!=='0');keyboardNavigation();navGesture();const navs=document.querySelectorAll('.sora-tabs [data-tab]');
  for(const b of navs){b.addEventListener('contextmenu',e=>e.preventDefault())}
  // The old homepage hero, legacy source history, and the proxy panel in the home screen stay in the DOM for compatibility.
  const hero=el('homeView');if(hero)hero.hidden=true;
@@ -623,11 +664,22 @@ function resultLinks(doc, target, query) {
     || url.href === target.href || /\/(?:search|tag|tags|category|login|register|account)(?:\/|$)/i.test(url.pathname)
     || ['s','q','search','query','keyword'].some(key => url.searchParams.has(key)) || seen.has(url.href)) continue;
    seen.add(url.href);
-   results.push({ title: label, url: url.href });
+   const artwork = link.querySelector('img');
+   let image = '';
+   try {
+    const raw = artwork?.getAttribute('data-src') || artwork?.getAttribute('src');
+    if (raw) {
+     const href = new URL(raw,target).href;
+     if (safeImage(href)) image = href;
+    }
+   } catch {}
+   const score = words.join(' ') === tokens.join(' ') ? 0 :
+    words.slice(0,tokens.length).join(' ') === tokens.join(' ') ? 1 : 2;
+   results.push({ title: label, url: url.href, image, score });
   } catch {}
-  if (results.length >= 6) break;
+  if (results.length >= 90) break;
  }
- return results;
+ return results.sort((a,b)=>a.score-b.score).slice(0,6);
 }
 
 async function searchSite(entry, query, signal) {
@@ -697,16 +749,30 @@ async function search94(query) {
    const unique = matches.filter(match => !seen.has(match.url));
    if (!unique.length) continue;
    const group = node('section','sora-search-source');
-   group.append(node('h3','',entry.name));
-   for (const { title, url } of unique) {
+   group.dataset.score=String(unique[0].score);
+   const siteHeading = node('h3','sora-result-site');
+   siteHeading.append(iconFor(entry.name,entry.url),node('span','',entry.name));
+   group.append(siteHeading);
+   for (const { title, url, image } of unique) {
     seen.add(url);
-    const result = node('button','sora-search-result',title);
+    const result = node('button','sora-search-result');
+    if (image) {
+     const poster = new Image();
+     poster.src = image;
+     poster.alt = '';
+     poster.loading = 'lazy';
+     poster.referrerPolicy = 'no-referrer';
+     poster.onerror = () => poster.remove();
+     result.append(poster);
+    }
+    result.append(node('span','',title));
     result.type = 'button';
     result.onclick = () => openInside(url);
     group.append(result);
     found++;
    }
-   hits.append(group);
+   const lower = [...hits.children].find(other => Number(other.dataset.score) > Number(group.dataset.score));
+   hits.insertBefore(group,lower || null);
    break;
   }
   finished++;

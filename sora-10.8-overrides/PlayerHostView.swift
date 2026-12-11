@@ -22,6 +22,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private let dockSections = ["home", "recent", "fav", "settings"]
     private let dockSelection = UIView()
     private var dockIndex: Int?
+    private var resumeRequest: (url: URL, position: Double)?
+    private var zoomAllowed = false
+    private var dockFeedback = UISelectionFeedbackGenerator()
     private var searchTasks: [String: Task<Void, Never>] = [:]
     private lazy var searchSession: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -429,6 +432,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             c.userContentController.add(self, name: "soraBlocklist")
             c.userContentController.add(self, name: "soraProxyAudit")
             c.userContentController.add(self, name: "soraSearch")
+            c.userContentController.add(self, name: "soraZoom")
         } else {
             c.userContentController.add(self, name: "soraHistory")
             c.userContentController.add(self, name: "soraPopup")
@@ -603,9 +607,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         dockSelection.isHidden = true
         sourceDock.contentView.addSubview(dockSelection)
         sourceDock.contentView.addSubview(sourceDockStack)
-        let slide = UILongPressGestureRecognizer(target: self, action: #selector(slideSourceDock(_:)))
-        slide.minimumPressDuration = 0.24
-        slide.allowableMovement = 13
+        let slide = UIPanGestureRecognizer(target: self, action: #selector(slideSourceDock(_:)))
+        slide.maximumNumberOfTouches = 1
         sourceDockStack.addGestureRecognizer(slide)
         NSLayoutConstraint.activate([
             sourceDockStack.leadingAnchor.constraint(equalTo: sourceDock.contentView.leadingAnchor, constant: 40),
@@ -686,7 +689,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         // Extend the app background edge-to-edge, keeping controls below the Dynamic Island.
         bar.layoutMargins = UIEdgeInsets(top: max(8, view.safeAreaInsets.top + 7), left: 14, bottom: 8, right: 14)
     }
-    @objc private func slideSourceDock(_ gesture: UILongPressGestureRecognizer) {
+    @objc private func slideSourceDock(_ gesture: UIPanGestureRecognizer) {
         let point = gesture.location(in: sourceDockStack)
         let items = sourceDockStack.arrangedSubviews
         guard let first = items.first, let last = items.last,
@@ -701,7 +704,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             dockSelection.bounds = items[index].bounds.insetBy(dx: 3, dy: 5)
             dockSelection.center = sourceDockStack.convert(center, to: sourceDock.contentView)
             dockSelection.isHidden = false
-            if dockIndex != index { UISelectionFeedbackGenerator().selectionChanged() }
+            if dockIndex != index { dockFeedback.selectionChanged(); dockFeedback.prepare() }
             dockIndex = index
         case .ended:
             dockSelection.isHidden = true
@@ -730,6 +733,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
     private func showSources(section: String) {
         let returningFromSite = !browser.isHidden
+        resumeRequest = nil
         cinema = false
         barContainer.isHidden = true
         if !browser.isHidden { browser.stopLoading(); browser.loadHTMLString("", baseURL: nil); browser.isHidden = true; home.isHidden = false; originalURL = nil }
@@ -805,9 +809,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             if (result as? Bool) != true { self.showHomeSources() }
         }
     }
-    private func open(_ url: URL) {
+    private func open(_ url: URL, position: Double? = nil) {
         guard !isBlockedURL(url) else { notice("هذا الرابط محظور في إعدادات الحماية"); return }
         pageGeneration += 1
+        resumeRequest = position.map { (url, $0) }
         lastPopup = nil
         lastMediaRecovery = .distantPast; mediaRecoveryKey = nil
         let generation = pageGeneration
@@ -1079,13 +1084,35 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             browser.callAsyncJavaScript("window.soraStudioUpdate?.(preset)", arguments: ["preset": preset], in: nil, in: .page, completionHandler: nil)
             return
         }
+        if message.name == "soraZoom", message.webView === home, message.frameInfo.isMainFrame,
+           let payload = message.body as? [String: Bool], let allowed = payload["allowed"] {
+            zoomAllowed = allowed
+            for webView in [home, browser] {
+                webView?.scrollView.pinchGestureRecognizer?.isEnabled = allowed
+                if !allowed { webView?.scrollView.setZoomScale(1, animated: false) }
+            }
+            return
+        }
         if message.name == "soraHistory", message.webView === browser,
            message.frameInfo.isMainFrame, let payload = message.body as? [String: String] {
-            forwardEpisode(payload)
+            if let url = payload["url"], url == browser.url?.absoluteString,
+               let position = Double(payload["position"] ?? ""), position.isFinite, position >= 0,
+               let duration = Double(payload["duration"] ?? ""), duration.isFinite, duration > 0 {
+                home.callAsyncJavaScript("window.soraRecordProgress?.(url,position,duration)",
+                                         arguments: ["url":url, "position":position, "duration":duration],
+                                         in: nil, in: .page, completionHandler: nil)
+            } else { forwardEpisode(payload) }
             return
         }
         if message.name == "soraHealth", message.webView === home, message.frameInfo.isMainFrame, let body = message.body as? [String:String], let id = body["id"], let raw = body["url"], let u = URL(string: raw), ["http","https"].contains(u.scheme ?? "") { probe(u, id: id, attempt: 0); return }
         guard message.name == "soraOpen", message.frameInfo.isMainFrame else { return }
+        if message.webView === home, let request = message.body as? [String: String],
+           let raw = request["url"], let url = URL(string: raw),
+           ["http","https"].contains(url.scheme ?? ""),
+           let position = Double(request["position"] ?? ""), position.isFinite, position > 2 {
+            open(url, position: position)
+            return
+        }
         if let raw = message.body as? String {
             if message.webView === browser && raw == "__soraHome" { if let u = siteRoot { browser.load(URLRequest(url: u)) }; return }
             if message.webView === browser && raw == "__soraCatalog" { syncCatalog(); return }
@@ -1130,7 +1157,14 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         finishRefresh(navigation)
         guard webView === browser else { return }
         pageLoaded = true; pendingPageURL = browser.url
-        titleLabel.text = "SORA"; syncCatalog()
+        titleLabel.text = browser.url?.host ?? "سورا"
+        browser.scrollView.pinchGestureRecognizer?.isEnabled = zoomAllowed
+        syncCatalog()
+        if let request = resumeRequest, browser.url?.host == request.url.host, browser.url?.path == request.url.path {
+            resumeRequest = nil
+            browser.callAsyncJavaScript("window.soraResumeEpisode?.(position)", arguments: ["position": request.position],
+                                        in: nil, in: .page, completionHandler: nil)
+        }
         if let preset = UserDefaults.standard.string(forKey: "sora.studio.layout.v86") {
             browser.callAsyncJavaScript("window.soraStudioUpdate?.(preset)", arguments: ["preset":preset], in: nil, in: .page, completionHandler: nil)
         }
