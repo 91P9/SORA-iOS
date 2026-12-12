@@ -28,6 +28,11 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/SORA-Payload/Payload"
           cp -R "$RUNNER_TEMP/SORA-DerivedData/Build/Products/Release-iphoneos/SORAPlayer.app" "$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app"
+          plist="$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 12.0' "$plist"
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 1200' "$plist"
+          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = '12.0'
+          test "$(plutil -extract CFBundleVersion raw "$plist")" = '1200'
           cd "$RUNNER_TEMP/SORA-Payload"
           /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-12.0-unsigned.ipa" Payload
       - uses: actions/upload-artifact@v4
