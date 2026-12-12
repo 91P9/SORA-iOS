@@ -11,13 +11,112 @@
 :root{--bg:#101018;--card:#1c1b27;--line:#343140;--accent:#d7c4ff;--muted:#b5b1c4}body{background:radial-gradient(ellipse at 85% 0,#302442 0,transparent 380px),var(--bg)}main{padding-inline:20px}header{margin-bottom:30px}.brand{letter-spacing:3px}.mark{border-radius:14px;width:42px;height:42px}.kicker{letter-spacing:2px}h1{font-size:clamp(25px,6vw,34px);line-height:1.35}.sora-hero{padding:23px 19px;border-radius:26px;background:linear-gradient(145deg,#38294c,#211c30 70%);box-shadow:0 12px 35px #0003}.site{background:#1d1b29;border-radius:19px;border-color:#393447;min-height:82px}.initial{width:42px;height:42px;border-radius:12px}.grid{gap:12px}.section-head{margin-top:32px;gap:8px}.section-head h2{font-size:19px}.add,.remove,.sora-fold{min-height:44px}.add{border-radius:15px}.panel{border-radius:20px;background:#1b1926}input{border-radius:14px;min-height:48px}.sora-tabs{background:#191723f5;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);padding-inline:14px}.sora-tabs button{border-radius:17px}.sora-tabs button[aria-selected=true]{background:#392d50;color:#f1e5ff}.favstar{width:36px;height:40px;right:1px}.managed-row .site{padding-right:36px}.sora-dot{outline:2px solid #1d1b29}.health-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:var(--muted);margin-top:8px}.health-legend span{display:flex;align-items:center;gap:5px}@media(max-width:390px){main{padding-inline:13px}.grid{gap:8px}.site{gap:6px}.initial{width:35px;height:35px}.info b{font-size:13px}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 .health-legend .sora-dot[data-state="up"]{background:#22c55e!important}.health-legend .sora-dot[data-state="down"]{background:#ef4444!important}.health-legend .sora-dot:not([data-state]){background:#eab308!important}
 </style><link rel="stylesheet" href="sora86.css"></head><body><main><header><div class="brand"><span class="mark">✦</span>SORA</div><button class="add" id="toggle" type="button" aria-expanded="false">إضافة موقع</button></header><section id="homeView"><div class="sora-hero"><small>أكمل التصفح</small><h2>عد إلى آخر موقع</h2><div id="lastSite"><p>افتح أي مصدر ليظهر هنا.</p></div></div></section><input type="checkbox" id="showSports" hidden><details class="panel" id="proxyPanel"><summary style="cursor:pointer;font-weight:700;color:var(--accent)">🌐 الاتصال التلقائي بالمواقع</summary><p class="note">يفتح SORA الموقع مباشرة أولًا. إذا تعذر الوصول، يجرب خوادم SOCKS5 خارجية دون تشغيل VPN أو إدخال حساب. تُحفظ نتيجة آخر خادم ناجح لكل موقع.</p><p id="proxyStatus" role="status" class="status">الاتصال مباشر. يُفعّل البديل تلقائيًا عند تعذر فتح الموقع.</p><p class="note">الخوادم المجانية قد تتوقف أو تتباطأ. لا تدخل بيانات شخصية في أي موقع أثناء تشغيل اتصال عام.</p></details><section id="formPanel" class="panel" aria-labelledby="soraSiteFormTitle" hidden><div class="sora-site-form-head"><strong id="soraSiteFormTitle">إضافة موقع</strong><button type="button" id="soraSiteFormClose" aria-label="إغلاق">×</button></div><form id="siteForm"><label for="url">الرابط</label><textarea id="url" rows="2" required dir="ltr" autocapitalize="none" spellcheck="false" placeholder="https://example.org"></textarea><label for="name">اسم اختياري لرابط واحد</label><input id="name" maxlength="80" placeholder="تلقائي من الموقع"><button class="add" type="submit" id="saveBtn">حفظ الموقع</button><button type="button" id="saveOpen" class="remove">حفظ وفتح الموقع</button><button class="remove" id="cancelEdit" type="button" hidden>إلغاء التعديل</button></form><p class="status" id="status" role="status"></p></section><p id="openStatus" class="status" role="status" hidden></p><section id="allView"><section id="soraResume" class="sora-resume" hidden></section><form id="search94"><input type="search" maxlength="100" required placeholder="ابحث عن فيلم أو مسلسل أو أنمي" aria-label="البحث داخل المواقع" enterkeyhint="search"><button class="add">بحث</button></form><section id="results94" aria-label="نتائج البحث" hidden></section><section id="soraSiteView" aria-label="الموقع" hidden></section><div class="sora-source-catalog"><input id="find" type="hidden"><label class="sora-jump-label" for="soraJump">انتقل إلى قسم</label><select id="soraJump" aria-label="انتقل إلى قسم"><option value="">اختر القسم</option></select><div style="display:flex;justify-content:flex-end;margin-top:12px"><button type="button" class="sora-fold" id="healthRefresh">↻ فحص المواقع</button></div><div class="section-head"><h2>مواقعي</h2><span class="count" id="personalCount"></span></div><div id="personal"></div><div class="section-head"><h2>مواقع الأنمي</h2><span class="count" id="animeCount"></span></div><div class="grid" id="anime"></div><div class="section-head"><h2>دليل المواقع</h2></div><div class="grid" id="directory"></div><div class="section-head"><h2>أفلام ودراما</h2></div><div class="grid" id="drama"></div><div id="extraSections"></div></div><div class="health-legend"><span><i class="sora-dot" data-state="up"></i> يستجيب</span><span><i class="sora-dot" data-state="down"></i> تعذر الاتصال</span><span><i class="sora-dot"></i> غير مؤكد</span></div><div class="sora-about"><span>SORA</span><p>كل مصادر المشاهدة المفضلة لديك في مكان واحد.</p></div></section><section id="favView" hidden><div class="sora-view-title"><h2>المفضلة</h2><p>الحلقات والمواقع التي حفظتها.</p></div><div class="grid" id="favoritesGrid"></div></section><section id="historyView" hidden><div class="sora-view-title"><h2>سجل التصفح</h2><p>آخر المصادر المفتوحة، وليس سجل الحلقات أو الدقائق.</p></div><button class="remove" id="clearHistory" type="button">مسح السجل</button><div class="grid" id="historyGrid"></div></section><p class="note">المواقع الخارجية تعمل بمشغلاتها وترجماتها الخاصة. قد تتطلب اشتراكًا أو تسجيل الدخول، وقد لا تسمح بعض الخدمات بالفتح داخل متصفح التطبيق. إذا تعذر تحميل الأيقونة من الموقع، يحاول التطبيق خدمة أيقونات Google. الروابط التي لا تحدد بروتوكولًا تُفتح عبر HTTPS. إدراج الرابط لا يضمن إتاحة المحتوى في بلدك.</p><section id="sora86Settings" hidden><div class="sora-view-title"><h2>الإعدادات</h2></div><div id="sora86SettingsBody"></div></section></main><button type="button" id="soraActivity" class="sora-activity" aria-live="polite" hidden></button><nav class="sora-tabs" aria-label="التنقل"><button type="button" data-tab="home" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>الرئيسية</button><button type="button" data-tab="recent" aria-selected="false"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="m10 8 6 4-6 4z"/></svg> آخر مشاهدة</button><button type="button" data-tab="fav" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 5.6a5 5 0 0 0-7.1 0L12 7.3l-1.7-1.7a5 5 0 0 0-7.1 7.1L12 21l8.8-8.3a5 5 0 0 0 0-7.1z"/></svg>المفضلة</button><button type="button" data-tab="settings" aria-selected="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/><circle cx="8" cy="5" r="2.6"/><circle cx="16" cy="12" r="2.6"/><circle cx="10" cy="19" r="2.6"/></svg> الإعدادات</button></nav><script>
-// Only visible cards request previews; native storage stays on this device.
-const soraPreviewMemory=new Map(),soraPreviewPending=new Set(),soraPreviewRetry=new Map();
+// Only visible cards request previews. Keep the site's cover while a capture is in flight.
+const soraPreviewMemory=new Map(),soraPreviewPending=new Map(),soraPreviewRetry=new Map(),soraPreviewQueue=new Set();
+let soraPreviewWake=0;
 function soraPreviewsEnabled(){try{return localStorage.getItem('sora.previews.enabled.v10')!=='0'}catch{return true}}
-function showSoraPreview(visual,image){if(!visual||!image)return;let cover=visual.querySelector(':scope > img');if(!cover){cover=document.createElement('img');cover.alt='';visual.prepend(cover)}cover.src=image;cover.className='sora-site-snapshot';cover.style.objectFit='contain';visual.classList.remove('site-visual--fallback');visual.classList.add('sora-has-snapshot')}
-window.soraPreviewResult=(url,image)=>{soraPreviewPending.delete(url);if(!soraPreviewsEnabled())return;if(image){soraPreviewMemory.delete(url);soraPreviewMemory.set(url,image);if(soraPreviewMemory.size>20)soraPreviewMemory.delete(soraPreviewMemory.keys().next().value);for(const visual of document.querySelectorAll('.site-visual[data-preview-url]'))if(visual.dataset.previewUrl===url)showSoraPreview(visual,image)}else {soraPreviewRetry.set(url,Date.now()+300000);setTimeout(()=>{if(!soraPreviewsEnabled())return;for(const visual of document.querySelectorAll('.site-visual[data-preview-url]'))if(visual.dataset.previewUrl===url)soraPreviewObserver?.observe(visual)},301000)}};
-const soraPreviewObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{for(const entry of entries){if(!entry.isIntersecting)continue;soraPreviewObserver.unobserve(entry.target);if(!soraPreviewsEnabled())continue;const url=entry.target.dataset.previewUrl;if(soraPreviewMemory.has(url)){showSoraPreview(entry.target,soraPreviewMemory.get(url));continue}if(soraPreviewPending.has(url)||Date.now()<(soraPreviewRetry.get(url)||0))continue;try{if(!window.webkit?.messageHandlers?.soraPreview)continue;soraPreviewPending.add(url);window.webkit.messageHandlers.soraPreview.postMessage(url)}catch{soraPreviewPending.delete(url)}}},{rootMargin:'100px 0px'}):null;
-window.soraObservePreview=(visual,url)=>{visual.dataset.previewUrl=url;if(!soraPreviewsEnabled())return;if(soraPreviewMemory.has(url))showSoraPreview(visual,soraPreviewMemory.get(url));else soraPreviewObserver?.observe(visual)};
+function siteArtworkCandidate113(raw,site,icon=''){
+ try{
+  const image=new URL(raw,site),host=new URL(site).hostname.replace(/^www\./,'').split('.')[0];
+  const file=image.pathname.split('/').pop()?.split('.')[0]?.toLowerCase()||'';
+  if(image.protocol!=='https:'||image.username||image.password||image.href===icon||!file)return '';
+  if(file===host||/(?:^|[/_.-])(?:logo|favicon|site-icon|icon|blank|placeholder|default|sprite|brand)(?:[/_.-]|$)/i.test(image.pathname))return '';
+  return image.href;
+ }catch{return ''}
+}
+function showSiteArt113(visual,image,kind){
+ const cover=new Image();
+ cover.alt='';cover.decoding='async';cover.referrerPolicy='no-referrer';
+ cover.className=kind==='snapshot'?'sora-site-snapshot':'sora-site-cover';
+ cover.onload=()=>{
+  if(cover.naturalWidth<200||cover.naturalHeight<105||
+     (kind==='cover'&&cover.naturalWidth===cover.naturalHeight&&cover.naturalWidth<=384))return;
+  if(kind==='cover'&&visual.dataset.artKind==='snapshot')return;
+  if(visual.dataset.artUrl===image)return;
+  visual.querySelector(':scope > img')?.remove();
+  visual.dataset.artKind=kind;visual.dataset.artUrl=image;
+  visual.prepend(cover);visual.classList.remove('site-visual--fallback');
+  visual.classList.toggle('sora-has-snapshot',kind==='snapshot');
+  const label=visual.querySelector('.sora-site-no-art');if(label)label.hidden=true;
+ };
+ cover.src=image;
+}
+function matchingSiteCards113(url){
+ return [...document.querySelectorAll('.site-visual[data-preview-url]')].filter(card=>card.dataset.previewUrl===url);
+}
+function nearSiteViewport113(node){
+ const box=node.getBoundingClientRect();
+ return node.isConnected&&box.width>0&&box.height>0&&box.bottom>-100&&box.top<innerHeight+100&&box.right>0&&box.left<innerWidth;
+}
+function pumpSitePreviews113(){
+ const bridge=window.webkit?.messageHandlers?.soraPreview;
+ if(!bridge||!soraPreviewsEnabled()||document.hidden)return;
+ for(const url of soraPreviewQueue){
+  if(soraPreviewPending.size>=2)break;
+  soraPreviewQueue.delete(url);
+  if(soraPreviewPending.has(url)||!matchingSiteCards113(url).some(nearSiteViewport113))continue;
+  const until=soraPreviewRetry.get(url)||0;
+  if(Date.now()<until)continue;
+  const timeout=setTimeout(()=>window.soraPreviewResult(url,''),26000);
+  soraPreviewPending.set(url,timeout);
+  for(const card of matchingSiteCards113(url)){const label=card.querySelector('.sora-site-no-art');if(label&&!label.hidden)label.textContent='جارٍ تحميل المعاينة';}
+  try{bridge.postMessage(url)}catch{window.soraPreviewResult(url,'')}
+ }
+}
+function observePreviewRetry113(){
+ clearTimeout(soraPreviewWake);
+ const now=Date.now();
+ const future=[...soraPreviewRetry.values()].filter(t=>t>now);
+ if(!future.length)return;
+ soraPreviewWake=setTimeout(()=>{
+  for(const [url,until] of soraPreviewRetry)if(until<=Date.now()){
+   soraPreviewRetry.delete(url);
+   for(const card of matchingSiteCards113(url))soraPreviewObserver?.observe(card);
+  }
+  observePreviewRetry113();
+ },Math.max(0,Math.min(...future)-now)+10);
+}
+window.soraPreviewResult=(url,image)=>{
+ clearTimeout(soraPreviewPending.get(url));soraPreviewPending.delete(url);
+ if(!soraPreviewsEnabled())return;
+ if(/^data:image\/jpeg;base64,/.test(image)){
+  soraPreviewRetry.delete(url);
+  soraPreviewMemory.delete(url);soraPreviewMemory.set(url,image);
+  if(soraPreviewMemory.size>48)soraPreviewMemory.delete(soraPreviewMemory.keys().next().value);
+  for(const visual of matchingSiteCards113(url))showSiteArt113(visual,image,'snapshot');
+ }else if(!soraPreviewMemory.has(url)){
+  soraPreviewRetry.set(url,Date.now()+180000);observePreviewRetry113();
+  for(const card of matchingSiteCards113(url)){const label=card.querySelector('.sora-site-no-art');if(label)label.textContent='بدون معاينة';}
+ }
+ pumpSitePreviews113();
+};
+const soraPreviewObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+ for(const entry of entries){
+  if(!entry.isIntersecting)continue;
+  soraPreviewObserver.unobserve(entry.target);
+  const url=entry.target.dataset.previewUrl;
+  if(!url||!soraPreviewsEnabled())continue;
+  if(soraPreviewMemory.has(url))showSiteArt113(entry.target,soraPreviewMemory.get(url),'snapshot');
+  else soraPreviewQueue.add(url);
+ }
+ pumpSitePreviews113();
+},{rootMargin:'100px 0px'}):null;
+window.soraObservePreview=(visual,url)=>{
+ visual.dataset.previewUrl=url;
+ if(!soraPreviewsEnabled())return;
+ const metadata=meta94[url],image=siteArtworkCandidate113(metadata?.cover||'',url,metadata?.icon);
+ if(soraPreviewMemory.has(url))showSiteArt113(visual,soraPreviewMemory.get(url),'snapshot');
+ else {
+  if(image)showSiteArt113(visual,image,'cover');
+  soraPreviewObserver?.observe(visual);
+ }
+};
+window.soraClearSiteArt113=()=>{
+ for(const timeout of soraPreviewPending.values())clearTimeout(timeout);
+ soraPreviewQueue.clear();soraPreviewPending.clear();soraPreviewRetry.clear();soraPreviewMemory.clear();
+ clearTimeout(soraPreviewWake);
+};
+document.addEventListener('visibilitychange',pumpSitePreviews113);
 const meta94=read('sora.meta94',{});const anime=[["JJBA", "jjba.lol"], ["Gotaku", "gotaku.to"], ["AnimeX", "animex.one"], ["AniClover", "aniclover.cc"], ["ReAnime", "reanime.cz"], ["animepahe", "animepahe.pw"], ["Anikoto", "anikototv.bz"], ["Enma", "enma.lol"], ["Miruro", "miruro.to"], ["anipm", "ani.pm"], ["anidream", "anidream.to"], ["AnimeNexus", "anime.nexus"], ["Anikage", "anikage.cc"], ["AniDap", "anidap.lol"], ["Aniflix", "aniflix.uno"], ["Anistream", "anistream.one"], ["KickAssAnime", "kaa.lt"], ["Justanime", "justanime.to"], ["AniWaves", "aniwaves.tv"], ["Animeheaven", "animeheaven.me"], ["Anitaku", "anitaku.io"], ["Lunar", "lunarx.to"], ["FAnime", "fanime.tv"]], official=[["Crunchyroll", "https://www.crunchyroll.com/"], ["Netflix", "https://www.netflix.com/"], ["Shahid", "https://shahid.mbc.net/"], ["Disney+", "https://www.disneyplus.com/"], ["Viki", "https://www.viki.com/"], ["Prime Video", "https://www.primevideo.com/"]], drama=[['MovieBox','https://movieboxph.org/'],['HiTV','https://hitvweb.org/']];
 const extras=[["movies","أفلام ومسلسلات — TBCPL",[["1Waves","https://1waves.gd/"],["1Flex","https://1flex.org/"],["1Tube","https://1tube.org/"],["MeowTV","https://meowtv.ru/"],["Cinelite","https://cinelite.xyz/"],["Rivo","https://rivo.st/"],["RiveStream","https://rivestream.app/"],["FlickyStream","https://flickystream.mov/"],["CinemaBZ","https://cinema.army/"],["Primeflix","https://primeflix.to/"],["Nepu","https://nepu.cc/"],["Flixgaze","https://flixgaze.com/"],["Movy","https://movy.sx/"],["Cinejoy","https://cinejoy.pk/"],["HollyMovieHD","https://hollymoviehd.cc/"],["CinemaCity","https://cinemacity.cc/"],["Onlyflix","https://onlyflix.to/"],["Bingr","https://bingr.st/"],["PopcornMovies","https://popcornmovies.st/"],["LookMovie","https://lookmovie2.to/"],["Dulo","https://dulo.mov/"],["StreamingUnity","https://streamingunity.day/"],["Netplayz","https://netplayz.top/"],["Atlantic","https://atlantic.bz/"]]],["sports","بث مباشر ورياضة",[["DaddyLive","https://thedaddy.li/"],["DAMITV","https://ondemand.st/"],["Streamed.PK","https://streamed.pk/"],["Sport+","https://en97.sportplus.watch/"],["TheTvApp","https://thetvapp.plus/"],["NTVStream","https://ntv.cx/"],["PublicIPTV","https://publiciptv.com/"],["StreamEast","https://streamking.cx/"],["iStreamEast","https://streameast.cool/"],["SportSurge","https://v2.sportsurge.net/"],["TV Garden","https://famelack.com/"],["RiveStream Sports","https://rivestream.app/"],["Stmify","https://stmify.com/"],["PPV","https://ppv.st/"],["FreeTVGarden","https://freetvgarden.com/"]]],["apps","مواقع التطبيقات",[["VyseTV","https://vysetv.cc/"],["BeeTV","https://beetvs.com.co/"],["HDO Box","https://hdobox.net/"],["MovieBox (دليل التطبيقات)","https://moviesbox.com.co/"],["NetMirror","https://netmirror.gg/"],["PikaShow","https://pikashowtv.in/"],["MobiFlix","https://mobiflix.net/"],["YouCine","https://youcineapkpro.com/"],["PlayFy","https://playfy.live/"]]]], moreOfficial=[["Shudder", "https://watch.shudder.com/"], ["Hulu", "https://auth.hulu.com/"], ["Max", "https://hbomax.com/"], ["Apple TV+", "https://tv.apple.com/"], ["Paramount+", "https://paramountplus.com/"], ["MGM+", "https://mgmplus.com/"], ["Peacock", "https://peacocktv.com/"], ["AMC+", "https://amcplus.com/"]];
 const $=id=>document.getElementById(id), key='sora.personalSites.v1', overrideKey='sora.sourceOverrides.v1', endpointKey='sora.searchEndpoint.v1';
@@ -40,7 +139,9 @@ const nativeChecks=new Map();let nativeSeq=0;window.soraHealthResult=(id,state)=
 function pumpHealth(){if(document.hidden)return;while(healthBusy<4&&healthQueue.length){const url=healthQueue.shift();healthBusy++;(async()=>{let state='unknown';try{state=await checkHealth(url)}catch{}health[url]={state,at:Date.now()};try{localStorage.setItem(healthKey,JSON.stringify(health))}catch{}for(const d of document.querySelectorAll('.sora-dot'))if(d.dataset.url===url)paintHealth(d,url);pendingHealth.delete(url);healthBusy--;setTimeout(pumpHealth,45)})()}}
 const seenHealthDots=new WeakSet();const healthViewportObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting&&e.target.dataset.url){queueHealth(e.target.dataset.url);healthViewportObserver.unobserve(e.target)}},{rootMargin:'300px 0px'}):null;
 function observeHealth(){if(!healthViewportObserver){for(const b of getBuckets())for(const e of b.items)queueHealth(e.url);return}for(const d of document.querySelectorAll('.sora-dot[data-url]')){if(!seenHealthDots.has(d)){seenHealthDots.add(d);healthViewportObserver.observe(d)}}}document.addEventListener('visibilitychange',()=>{if(!document.hidden)pumpHealth()});
-function setupFolds(){for(const b of getBuckets()){const root=$(b.id),head=root?.previousElementSibling;if(!head?.classList.contains('section-head'))continue;let btn=head.querySelector('.sora-fold');if(!btn){btn=node('button','sora-fold');btn.type='button';btn.setAttribute('aria-controls',b.id);head.append(btn);btn.onclick=()=>{folds[b.id]=!folds[b.id];save(foldKey,folds);applyFolds()}}}applyFolds()}function applyFolds(){const searching=!!$('find').value.trim();for(const b of getBuckets()){const root=$(b.id),btn=root?.previousElementSibling?.querySelector('.sora-fold');if(!btn)continue;const closed=!!folds[b.id]&&!searching;root.dataset.soraFolded=String(closed);btn.textContent=closed?'إظهار ⌄':'إخفاء ⌃';btn.setAttribute('aria-expanded',String(!closed))}observeHealth()}function card(name,url,action,sub,arrow){const a=node('button','site');a.type='button';const md=meta94[url],visual=node('span','site-visual');visual.dataset.previewUrl=url;window.soraObservePreview?.(visual,url);if(md?.cover){const cover=node('img');cover.src=md.cover;cover.alt='';cover.loading='lazy';cover.decoding='async';cover.referrerPolicy='no-referrer';cover.onerror=()=>{cover.remove();visual.classList.add('site-visual--fallback')};visual.append(cover)}else visual.classList.add('site-visual--fallback');visual.append(iconFor(name,url));a.append(visual);const info=node('span','info');const identity=node('span','sora-site-identity');identity.append(iconFor(name,url));const labels=node('span','sora-site-labels');labels.append(node('b','',name),node('small','',sub||new URL(url).hostname));identity.append(labels);info.append(identity);a.append(info,healthDot(url),node('span','arrow',arrow||'↗'));a.onclick=action||(()=>openInside(url));return a}
+function setupFolds(){for(const b of getBuckets()){const root=$(b.id),head=root?.previousElementSibling;if(!head?.classList.contains('section-head'))continue;let btn=head.querySelector('.sora-fold');if(!btn){btn=node('button','sora-fold');btn.type='button';btn.setAttribute('aria-controls',b.id);head.append(btn);btn.onclick=()=>{folds[b.id]=!folds[b.id];save(foldKey,folds);applyFolds()}}}applyFolds()}function applyFolds(){const searching=!!$('find').value.trim();for(const b of getBuckets()){const root=$(b.id),btn=root?.previousElementSibling?.querySelector('.sora-fold');if(!btn)continue;const closed=!!folds[b.id]&&!searching;root.dataset.soraFolded=String(closed);btn.textContent=closed?'إظهار ⌄':'إخفاء ⌃';btn.setAttribute('aria-expanded',String(!closed))}observeHealth()}function card(name,url,action,sub,arrow){const a=node('button','site');a.type='button';const visual=node('span','site-visual site-visual--fallback');
+visual.append(iconFor(name,url),node('small','sora-site-no-art','بدون معاينة'));
+window.soraObservePreview?.(visual,url);a.append(visual);const info=node('span','info');const identity=node('span','sora-site-identity');identity.append(iconFor(name,url));const labels=node('span','sora-site-labels');labels.append(node('b','',name),node('small','',sub||new URL(url).hostname));identity.append(labels);info.append(identity);a.append(info,healthDot(url),node('span','arrow',arrow||'↗'));a.onclick=action||(()=>openInside(url));return a}
 function getBuckets(includeHidden=false){const raw=[['personal','مواقعي',sites.map((x,i)=>[x.name,x.url,'p:'+i])],['anime','مواقع الأنمي',anime.map(([n,h],i)=>[n,'https://'+h+'/','anime:'+i])],['directory','دليل المواقع',[['TBCPL','https://tbcpl.lol/','directory:0'],['Google','https://www.google.com/','directory:1']]],['drama','أفلام ودراما',drama.map(([n,u],i)=>[n,u,'drama:'+i])],...extras.map(([id,label,entries])=>[id,label,entries.map(([n,u],i)=>[n,u,id+':'+i])])];const prefs=read("sora.sections.v98",{}), sectionOrder=Array.isArray(prefs.order)?prefs.order:[];for(const list of prefs.custom||[])raw.push([list.id,list.name,list.urls.map((url,index)=>[new URL(url).hostname,url,list.id+':'+index])]);const rank=id=>sectionOrder.includes(id)?sectionOrder.indexOf(id):999;return raw.filter(([id])=>includeHidden||!prefs.hidden?.includes(id)).sort((a,b)=>rank(a[0])-rank(b[0])).map(([id,label,items])=>{let hidden=[],order={};try{hidden=JSON.parse(localStorage.getItem('sora.hiddenSites.v86')||'[]');order=JSON.parse(localStorage.getItem('sora.siteOrder.v86')||'{}')}catch{}const result=items.flatMap(([name,url,entryId])=>{try{if(!includeHidden&&hidden.includes(entryId))return [];const changed=overrides[entryId];if(changed){name=changed.name||name;url=changed.url||url}url=normalize(url);const md=meta94[url]||{},host94=new URL(url).hostname;const ar=!!md.ar||/[ء-ي]/.test(name)||/(^|\.)(sa|eg|jo|kw|qa|om|bh|ae)$/.test(host94)||/^ar\./.test(host94)||/\/ar(?:\/|$)/.test(new URL(url).pathname);if(md.name&&!changed&&(!entryId.startsWith('p:')||name===host94))name=md.name;return [{ar,id:entryId,name:name||new URL(url).hostname,url,host:new URL(url).hostname.toLowerCase(),personal:entryId.startsWith('p:')}]}catch{return []}});const ordered=Array.isArray(order[id])?order[id]:[];result.sort((a,b)=>{let ai=ordered.indexOf(a.id),bi=ordered.indexOf(b.id);return (ai<0?100000:ai)-(bi<0?100000:bi)||Number(b.ar)-Number(a.ar)});return {id,label:prefs.labels?.[id]||label,items:result}})}
 window.soraCatalogSnapshot=()=>JSON.stringify(getBuckets().map(b=>({label:b.label,items:b.items.map(e=>[e.name,e.url,health[e.url]?.state||'unknown'])})));
 function startEdit(entry){editing=entry;$('name').value=entry.name;$('url').value=entry.url;$('formPanel').hidden=false;$('saveBtn').textContent='حفظ التعديل';$('cancelEdit').hidden=false;$('status').textContent='';$('toggle').setAttribute('aria-expanded','true');$('formPanel').scrollIntoView({block:'start',behavior:'auto'})}

@@ -709,3 +709,20 @@ body .sora-studio-stage[data-mode="fullPortrait"] #sora86StudioPreview {
  min-height:clamp(310px,54svh,460px);
  background-position:center;
 }
+
+body :is(#allView,#favView,#historyView) .site-visual > img:is(.sora-site-cover,.sora-site-snapshot) {
+ object-fit:cover!important;object-position:center 34%!important;
+}
+body :is(#allView,#favView,#historyView) .site-visual.sora-has-snapshot > img.sora-site-snapshot {
+ object-position:top center!important;
+}
+body .site-visual--fallback > .initial {
+ width:38px!important;height:38px!important;left:50%;top:44%!important;
+ padding:2px!important;
+}
+.sora-site-no-art {
+ position:absolute;inset:auto 0 10px;text-align:center;color:#c7c9d3;
+ font:500 9px system-ui;white-space:nowrap;pointer-events:none;
+}
+.sora-site-no-art[hidden] { display:none!important; }
+:root[data-sora-layout="2"] .sora-site-no-art { display:none; }

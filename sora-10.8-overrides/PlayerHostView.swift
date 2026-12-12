@@ -2595,7 +2595,7 @@ final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
     private let directory: URL
     init(host: UIView, completion: @escaping (String, String?) -> Void) {
         self.host = host; self.completion = completion
-        directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("SoraPreviews112", isDirectory: true)
+        directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("SoraPreviews1131", isDirectory: true)
         super.init()
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
@@ -2612,7 +2612,16 @@ final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
     }
     func clear() {
         let old = queue; queue.removeAll(); for raw in old { completion(raw, nil) }
-        if active != nil { finish(nil) }
+        if active != nil {
+            generation += 1
+            let raw = active
+            active = nil
+            current?.navigationDelegate = nil
+            current?.stopLoading()
+            current?.removeFromSuperview()
+            current = nil
+            if let raw { completion(raw, nil) }
+        }
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         for file in files { try? FileManager.default.removeItem(at: file) }
     }
@@ -2633,7 +2642,7 @@ final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
         let config = WKWebViewConfiguration(); config.websiteDataStore = .nonPersistent()
         config.allowsInlineMediaPlayback = false; config.mediaTypesRequiringUserActionForPlayback = .all
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
-        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 680), configuration: config)
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 660), configuration: config)
         web.navigationDelegate = self; web.isUserInteractionEnabled = false
         host.insertSubview(web, at: 0); current = web
         web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12))
@@ -2647,14 +2656,70 @@ final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
         if response.isForMainFrame, let r = response.response as? HTTPURLResponse, !(200...299).contains(r.statusCode) { decisionHandler(.cancel); finish(nil); return }
         decisionHandler(.allow)
     }
+    func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
+                 completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        completionHandler(SORAProxyAuthGuard.requiresPassword(challenge) ? .cancelAuthenticationChallenge : .performDefaultHandling, nil)
+    }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         let token = generation
-        webView.evaluateJavaScript("(() => { const t=(document.title+' '+(document.body?.innerText||'').slice(0,1600)).toLowerCase(); return Array.from(document.querySelectorAll('input[type=password]')).some(e => e.getClientRects().length > 0) || /captcha|just a moment|checking your browser|access denied/.test(t); })()") { [weak self, weak webView] result, error in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self, weak webView] in
+            guard let self, let webView else { return }
+            self.waitForArtwork(webView, token: token, retries: 3)
+        }
+    }
+
+    private func waitForArtwork(_ webView: WKWebView, token: Int, retries: Int) {
+        guard current === webView, generation == token else { return }
+        let script = #"""
+        (() => {
+          const b = document.body;
+          if (!b) return 'waiting';
+          const banner = (document.title + ' ' + (b.innerText || '').slice(0,420)).toLowerCase();
+          if (/captcha|just a moment|checking your browser|access denied|domain for sale|web server is down|\b(?:403|404|502|503) forbidden\b/i.test(banner)) return 'blocked';
+          for (const el of b.querySelectorAll('input[type=password],dialog[open],[aria-modal=true]')) {
+            const r = el.getBoundingClientRect(),s = getComputedStyle(el);
+            if (r.width > 20 && r.height > 10 && s.visibility === 'visible' && s.display !== 'none') return 'blocked';
+          }
+          const host = location.hostname.replace(/^www\./i,'').split('.')[0];
+          const bad = value => {
+            const url = String(value || '').split(/[?#]/)[0].replace(/["')]+$/,'');
+            const file = url.split('/').pop()?.split('.')[0]?.toLowerCase();
+            return !url || file === host || /(?:^|[/_.-])(?:logo|favicon|site-icon|placeholder|brand|banner-ad|sprite)(?:[/_.-]|$)/i.test(url);
+          };
+          const candidates = [...b.querySelectorAll('main img, article img, img, video[poster], [style*="background-image"], main section')].slice(0,350);
+          for (const el of candidates) {
+            const rect = el.getBoundingClientRect(),s = getComputedStyle(el);
+            if (rect.width < Math.max(88,innerWidth*.21) || rect.height < 70 || rect.width*rect.height < 9800 ||
+                rect.bottom < 8 || rect.top > innerHeight*1.45 || s.visibility !== 'visible' || s.display === 'none' || Number(s.opacity) < .2) continue;
+            if (el.closest('header, [role="banner"], [data-ad-slot], .ad-banner, [role="dialog"]')) continue;
+            if (/\b(?:logo|branding|avatar|favicon)\b/i.test(el.getAttribute('alt') || '')) continue;
+            if (el.tagName === 'IMG' && (!el.complete || el.naturalWidth < 170 || el.naturalHeight < 96)) continue;
+            const source = el.currentSrc || el.poster || (s.backgroundImage.startsWith('url(') ? s.backgroundImage : '');
+            if (bad(source)) continue;
+            if (el.tagName === 'IMG' && el.naturalWidth === el.naturalHeight && el.naturalWidth <= 384) continue;
+            const scroll = Math.min(innerHeight, Math.max(0, rect.top + scrollY - 35));
+            if (rect.top > innerHeight*.47 && scroll > scrollY + 40) window.scrollTo(0, scroll);
+            return 'art';
+          }
+          return 'waiting';
+        })()
+        """#
+        webView.evaluateJavaScript(script) { [weak self, weak webView] result, error in
             guard let self, let webView, self.current === webView, self.generation == token else { return }
-            if error != nil || (result as? Bool == true) { self.finish(nil); return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self, weak webView] in
+            if error != nil || (result as? String) == "blocked" { self.finish(nil); return }
+            if (result as? String) != "art" {
+                guard retries > 0 else { self.finish(nil); return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self, weak webView] in
+                    guard let self, let webView else { return }
+                    self.waitForArtwork(webView, token: token, retries: retries - 1)
+                }
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self, weak webView] in
                 guard let self, let webView, self.current === webView, self.generation == token else { return }
-                let config = WKSnapshotConfiguration(); config.rect = CGRect(x: 0, y: 0, width: webView.bounds.width, height: min(435, webView.bounds.height)); config.snapshotWidth = NSNumber(value: 520)
+                let config = WKSnapshotConfiguration()
+                config.rect = CGRect(x: 0, y: 0, width: webView.bounds.width, height: min(350, webView.bounds.height))
+                config.snapshotWidth = NSNumber(value: 460)
                 webView.takeSnapshot(with: config) { [weak self] image, _ in
                     guard let self, self.generation == token else { return }
                     self.finish(image.flatMap { self.isUseful($0) ? $0.jpegData(compressionQuality: 0.78) : nil })
@@ -2672,8 +2737,11 @@ final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
             context.draw(source, in: CGRect(x: 0, y: 0, width: 16, height: 16)); return true
         }
         guard rendered else { return false }
-        let levels = stride(from: 0, to: pixels.count, by: 4).map { max(pixels[$0], pixels[$0+1], pixels[$0+2]) }
-        return (levels.max() ?? 0) - (levels.min() ?? 0) > 30
+        let levels = stride(from: 0, to: pixels.count, by: 4).map {
+            (Int(pixels[$0]) * 3 + Int(pixels[$0+1]) * 6 + Int(pixels[$0+2])) / 10
+        }.sorted()
+        // A few bright letters on an otherwise empty page do not make a cover.
+        return levels[224] - levels[32] > 24 && levels[187] > 37
     }
     private func finish(_ data: Data?) {
         guard let raw = active else { return }
@@ -2684,6 +2752,8 @@ final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
             let sorted = files.sorted { ((try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast) > ((try? $1.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast) }
             for file in sorted.dropFirst(96) { try? FileManager.default.removeItem(at: file) }
             completion(raw, "data:image/jpeg;base64," + data.base64EncodedString())
+        } else if let cached = try? Data(contentsOf: path(raw)), !cached.isEmpty, cached.count < 700000 {
+            completion(raw, "data:image/jpeg;base64," + cached.base64EncodedString())
         } else { completion(raw, nil) }
         pump()
     }
