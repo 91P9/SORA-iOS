@@ -55,6 +55,17 @@ function applyGlobalGlass99(notify=true){
 }
 function safeURL(u){try{let x=new URL(u);return /^(https?:)$/.test(x.protocol)&&!x.username&&!x.password}catch{return false}}
 function safeImage(u){try{if(u.startsWith('data:image/jpeg;base64,')&&u.length<280000)return true;let x=new URL(u);return x.protocol==='https:'&&!x.username&&!x.password&&u.length<2500}catch{return false}}
+window.soraMediaURL121 = Object.freeze({safeURL,safeImage});
+function episodeTitle121(raw,url) {
+ const host=new URL(url).hostname.replace(/^www\./,'');
+ const cleaned=String(raw||'').replace(/\s+/g,' ').trim()
+  .replace(/\s*[-–—|]\s*(?:watch\s+online|watch\s+free|شاهد\s+أونلاين).*/i,'')
+  .replace(/\s+[|–—]\s+(?:AniDream|Gotaku|JJBA(?:\.lol)?|watch\s+online).*$/i,'').trim();
+ if(cleaned && cleaned.toLowerCase()!==host.toLowerCase())return cleaned.slice(0,110);
+ const path=new URL(url).pathname;
+ const number=path.match(/(?:episode|(?:^|[-_/])ep)[-_/\s]*(\d+(?:\.\d+)?)/i)?.[1];
+ return number?'الحلقة '+number:'حلقة محفوظة';
+}
 const txt=(tag,value,cls)=>{let n=document.createElement(tag);n.textContent=value;if(cls)n.className=cls;return n};
 function saveEpisodes(){try{localStorage.setItem(episodesKey,JSON.stringify(episodes))}catch(e){ // drop base64 thumbnails only if storage is full
  for(const a of episodes)if(a.image?.startsWith('data:'))a.image=a.remoteImage||'';
@@ -63,19 +74,21 @@ function saveEpisodes(){try{localStorage.setItem(episodesKey,JSON.stringify(epis
 window.soraRecordEpisode=entry=>{
  if(!entry||!safeURL(entry.url)||String(entry.url).length>2500)return;
  const url=String(entry.url),host=new URL(url).hostname;
- const title=String(entry.title||host).replace(/\s+/g,' ').trim().slice(0,145);
+ const title=episodeTitle121(entry.title,url);
  let image=safeImage(String(entry.image||''))?String(entry.image):'';
  const old=episodes.find(e=>e.url===url);
  if(!image&&old)image=old.image;
- const item={...old,url,title,image,remoteImage:image,host,date:Date.now(),coverType:entry.coverType||old?.coverType||''};
+ if(old?.coverType==='frame'&&entry.coverType!=='frame')image=old.image;
+ const item={...old,url,title,image,remoteImage:image,host,date:Date.now(),coverType:old?.coverType==='frame'?'frame':entry.coverType||old?.coverType||''};
  episodes=[item,...episodes.filter(e=>e.url!==url)].slice(0,30);saveEpisodes();
  const fi=favoriteEpisodes.findIndex(e=>e.url===url);if(fi>=0){favoriteEpisodes[fi]={...favoriteEpisodes[fi],title,host,image:image||favoriteEpisodes[fi].image};persistFavoriteEpisodes()}
  renderEpisodes();renderFavoriteEpisodes();
 };
-window.soraEpisodeImage=(url,image)=>{
+window.soraEpisodeImage=(url,image,type)=>{
  if(!safeURL(url)||!safeImage(image))return;
  const i=episodes.findIndex(e=>e.url===url);if(i<0)return;
- episodes[i].image=image;saveEpisodes();renderEpisodes();
+ if(episodes[i].coverType==='frame'&&type!=='frame')return;
+ episodes[i].image=image;if(type==='frame')episodes[i].coverType='frame';saveEpisodes();renderEpisodes();
  const fi=favoriteEpisodes.findIndex(e=>e.url===url);if(fi>=0){favoriteEpisodes[fi].image=image;persistFavoriteEpisodes();renderFavoriteEpisodes()}
 };
 window.soraRecordProgress = (url, position, duration) => {
@@ -122,10 +135,10 @@ function renderResume() {
  }
  function resumeArt(item) {
   const remote=item.remoteImage||item.image||'';
-  if (!safeImage(item.image||'') || item.coverType!=='episode' && (String(item.title||'').toLowerCase()===String(item.host||'').toLowerCase() || /(?:logo|favicon|site.?icon|branding)/i.test(remote))) return '';
+  if (!safeImage(item.image||'') || !['episode','frame'].includes(item.coverType) && (String(item.title||'').toLowerCase()===String(item.host||'').toLowerCase() || /(?:logo|favicon|site.?icon|branding)/i.test(remote))) return '';
   try {
    const metadata=meta94[new URL(item.url).origin+'/'];
-   return (remote===metadata?.cover || remote===metadata?.icon) && item.coverType!=='episode' ? '' : item.image;
+   return (remote===metadata?.cover || remote===metadata?.icon) && !['episode','frame'].includes(item.coverType) ? '' : item.image;
   } catch { return '' }
  }
  const move = offset => {
@@ -139,7 +152,7 @@ function renderResume() {
  if(resumeDirection&&!reducedMotion())card.dataset.direction=String(resumeDirection);
  resumeDirection=0;
  const info=txt('div','','sora-resume-labels');
- info.append(txt('small','أكمل المشاهدة'),txt('strong',episode.title),
+ info.append(txt('small','أكمل المشاهدة'),txt('strong',episodeTitle121(episode.title,episode.url)),
   txt('span',remainingTime(episode),'sora-resume-meta'));
  const progress=document.createElement('progress');
  progress.max=episode.duration;progress.value=episode.position;
@@ -198,23 +211,38 @@ function renderEpisodes(){renderResume();const grid=el('historyGrid');if(!grid)r
  if(!episodes.length){grid.append(txt('p','افتح صفحة حلقة لتظهر هنا مع صورتها ورابطها.','empty'));return}
  for(const a of episodes){const card=document.createElement('div');card.className='sora-recent-card';
  const cover=document.createElement('button');cover.className='sora-recent-cover';cover.type='button';cover.setAttribute('aria-label','افتح '+a.title);cover.onclick=()=>resumeEpisode(a);
- if(a.image&&safeImage(a.image)){const image=document.createElement('img');image.src=a.image;image.alt=a.title;image.loading='lazy';image.onerror=()=>{image.remove();fallback()};cover.append(image)}else fallback();
+ if(a.image&&safeImage(a.image)){const image=document.createElement('img');image.src=a.image;image.alt=episodeTitle121(a.title,a.url);image.loading='lazy';image.onerror=()=>{image.remove();fallback()};cover.append(image)}else fallback();
  function fallback(){const box=document.createElement('div');box.className='sora-fallback';let icon=document.createElement('img');icon.src='https://www.google.com/s2/favicons?domain='+encodeURIComponent(a.host)+'&sz=128';icon.alt='';box.append(icon,txt('small','الصورة غير متاحة من الموقع'));cover.append(box)}
  const badge=txt('span','متابعة ›','sora-recent-ep');cover.append(badge);
- const info=document.createElement('div');info.className='sora-recent-details';info.append(txt('b',a.title),txt('small',a.host));
+ const info=document.createElement('div');info.className='sora-recent-details';info.append(txt('b',episodeTitle121(a.title,a.url)),txt('small',a.host));
  const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;align-items:center';
  const star=txt('button',favoriteEpisodes.some(e=>e.url===a.url)?'♥':'♡','sora-recent-action');star.setAttribute('aria-label','حفظ الحلقة في المفضلة');
  star.onclick=()=>{favoriteEpisodes=favoriteEpisodes.some(e=>e.url===a.url)?favoriteEpisodes.filter(e=>e.url!==a.url):[a,...favoriteEpisodes];persistFavoriteEpisodes();renderEpisodes();renderFavoriteEpisodes()};
  const remove=txt('button','⋯','sora-recent-action');remove.type='button';remove.setAttribute('aria-label','خيارات الحلقة');remove.onclick=()=>{
- if(confirm('حذف هذه الحلقة من آخر مشاهدة؟')){episodes=episodes.filter(e=>e.url!==a.url);saveEpisodes();renderEpisodes()}}
- row.append(txt('small','صفحة الحلقة محفوظة'),star,remove);info.append(row);card.append(cover,info);grid.append(card)}
+  const deleting=()=>{
+   if(confirm('حذف هذه الحلقة من آخر مشاهدة؟')){episodes=episodes.filter(e=>e.url!==a.url);saveEpisodes();renderEpisodes()}
+  };
+  const items=[
+   {title:'فتح الحلقة',icon:'play.circle',action:()=>resumeEpisode(a)},
+   {title:favoriteEpisodes.some(item=>item.url===a.url)?'إزالة من المفضلة':'إضافة للمفضلة',icon:'heart',action:()=>star.click()},
+   {title:'حذف من آخر مشاهدة',icon:'trash',destructive:true,action:deleting}
+  ];
+  if(!window.soraPlayerUI112?.native(remove,items))deleting();
+ };
+ row.append(star,remove);info.append(row);card.append(cover,info);grid.append(card)}
 }
 function renderFavoriteEpisodes(){const grid=el('sora86FavWorksGrid');if(!grid)return;grid.replaceChildren();
  if(!favoriteEpisodes.length){grid.append(txt('p','احفظ حلقة من آخر مشاهدة بالضغط على القلب.','empty'));return}
  for(const a of favoriteEpisodes){const item=document.createElement('div');item.className='sora-recent-card';const cover=document.createElement('button');cover.className='sora-recent-cover';cover.onclick=()=>resumeEpisode(a);
  if(a.image&&safeImage(a.image)){const img=document.createElement('img');img.src=a.image;img.alt=a.title;img.onerror=()=>img.remove();cover.append(img)}
  else{const icon=txt('div',a.title,'sora-fallback');cover.append(icon)}
- const info=document.createElement('div');info.className='sora-recent-details';const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;align-items:center';const del=txt('button','♥','sora-recent-action');del.setAttribute('aria-label','إزالة الحلقة من المفضلة');del.onclick=()=>{favoriteEpisodes=favoriteEpisodes.filter(e=>e.url!==a.url);persistFavoriteEpisodes();renderFavoriteEpisodes();renderEpisodes()};row.append(txt('small',a.host),del);info.append(txt('b',a.title),row);item.append(cover,info);grid.append(item)}
+ const info=document.createElement('div');info.className='sora-recent-details';const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;align-items:center';const del=txt('button','⋯','sora-recent-action');del.setAttribute('aria-label','خيارات الحلقة');del.onclick=()=>{
+ const remove=()=>{favoriteEpisodes=favoriteEpisodes.filter(e=>e.url!==a.url);persistFavoriteEpisodes();renderFavoriteEpisodes();renderEpisodes()};
+ if(!window.soraPlayerUI112?.native(del,[
+  {title:'فتح الحلقة',icon:'play.circle',action:()=>resumeEpisode(a)},
+  {title:'إزالة من المفضلة',icon:'heart.slash',destructive:true,action:remove}
+ ]))remove();
+};row.append(txt('small',a.host),del);info.append(txt('b',episodeTitle121(a.title,a.url)),row);item.append(cover,info);grid.append(item)}
 }
 function reducedMotion(){return localStorage.getItem('sora.reducedMotion.v86')==='1'||matchMedia('(prefers-reduced-motion: reduce)').matches}
 function setNavPosition(index,animate=true){const l=el('soraLens86');if(!l)return;l.style.transition=animate&&!reducedMotion()?'':'none';l.style.right='auto';l.style.insetInlineStart='5px';l.style.transform='translate3d('+(-index*100)+'%,0,0)'}
@@ -251,72 +279,62 @@ function navGesture() {
  lens.className = 'sora-lens';
  bar.prepend(lens);
  const buttons = [...bar.querySelectorAll('button[data-tab]')];
- let press = null;
- let ignoreClick = false;
-
- const center = button => {
-  const rect = button.getBoundingClientRect();
-  return (rect.left + rect.right) / 2;
- };
- function slide(event) {
-  const leftmost=press.centers.at(-1);
-  const rightmost=press.centers[0];
-  const x = Math.max(leftmost, Math.min(rightmost, event.clientX));
-  lens.style.transition = 'none';
-  lens.style.transform='translate3d('+(x-rightmost)+'px,0,0)';
+ let press=null, suppressUntil=0;
+ function start(target,id,x,y) {
+  const button=target.closest('button[data-tab]');
+  if(!button)return;
+  press={id,x,y,index:buttons.indexOf(button),drag:false,centers:buttons.map(item=>{
+   const box=item.getBoundingClientRect();return (box.left+box.right)/2;
+  })};
+  suppressUntil=0;
+ }
+ function move(id,x,y,event) {
+  if(!press||press.id!==id)return;
+  if(!press.drag){
+   const dx=Math.abs(x-press.x),dy=Math.abs(y-press.y);
+   if(dy>10&&dy>dx){press=null;return}
+   if(dx<4||dx<=dy)return;
+   press.drag=true;
+   bar.classList.add('sora-tab-hold');
+   lens.style.transition='none';
+  }
+  if(event.cancelable)event.preventDefault();
+  const first=press.centers[0],last=press.centers.at(-1);
+  x=Math.max(Math.min(first,last),Math.min(Math.max(first,last),x));
+  lens.style.transform='translate3d('+(x-first)+'px,0,0)';
   const index=press.centers.reduce((best,center,i)=>Math.abs(center-x)<Math.abs(press.centers[best]-x)?i:best,0);
-  if (index !== press.index) {
-   press.index = index;
-   haptic();
-  }
+  if(index!==press.index){press.index=index;haptic()}
  }
- function end(event, commit) {
-  if (!press || event.pointerId !== press.id) return;
-  const { timer, active, index } = press;
-  clearTimeout(timer);
-  press = null;
+ function end(id,y,commit) {
+  if(!press||press.id!==id)return;
+  const {drag,index}=press;press=null;
+  if(!drag)return;
   bar.classList.remove('sora-tab-hold');
-  if (!active) return;
-  ignoreClick = true;
-  setTimeout(() => { ignoreClick = false }, 400);
-  const rect = bar.getBoundingClientRect();
-  if (commit && event.clientY >= rect.top - 24 && event.clientY <= rect.bottom + 24) {
-   setTab86(buttons[index].dataset.tab);
-  } else setNavPosition(navIndex);
+  suppressUntil=Date.now()+400;
+  const box=bar.getBoundingClientRect();
+  if(commit&&y>=box.top-28&&y<=box.bottom+28)setTab86(buttons[index].dataset.tab);
+  else setNavPosition(navIndex);
  }
- function beginSlide(x) {
-  if (!press) return;
-  clearTimeout(press.timer);
-  press.active = true;
-  bar.classList.add('sora-tab-hold');
-  try { bar.setPointerCapture(press.id) } catch {}
-  slide({ clientX:x });
+ if(navigator.maxTouchPoints>0){
+  bar.addEventListener('touchstart',event=>{
+   if(event.touches.length!==1){if(press)end(press.id,0,false);return}
+   const t=event.changedTouches[0];start(event.target,t.identifier,t.clientX,t.clientY);
+  },{passive:true});
+  bar.addEventListener('touchmove',event=>{
+   const t=[...event.changedTouches].find(touch=>touch.identifier===press?.id);
+   if(t)move(t.identifier,t.clientX,t.clientY,event);
+  },{passive:false});
+  for(const type of ['touchend','touchcancel'])bar.addEventListener(type,event=>{
+   const t=[...event.changedTouches].find(touch=>touch.identifier===press?.id);
+   if(t)end(t.identifier,t.clientY,type==='touchend');
+  },{passive:true});
+ }else{
+  bar.addEventListener('pointerdown',event=>{if(event.isPrimary&&event.button===0)start(event.target,event.pointerId,event.clientX,event.clientY)});
+  addEventListener('pointermove',event=>move(event.pointerId,event.clientX,event.clientY,event));
+  addEventListener('pointerup',event=>end(event.pointerId,event.clientY,true));
+  addEventListener('pointercancel',event=>end(event.pointerId,event.clientY,false));
  }
- bar.addEventListener('pointerdown', event => {
-  const button = event.target.closest('button[data-tab]');
-  if (!button || !event.isPrimary || event.button !== 0) return;
-  const index = buttons.indexOf(button);
-  ignoreClick = false;
-  press = { id:event.pointerId,index,x:event.clientX,y:event.clientY,active:false,centers:buttons.map(center) };
-  press.timer = setTimeout(() => beginSlide(center(button)), 150);
- });
- bar.addEventListener('pointermove', event => {
-  if (!press || event.pointerId !== press.id) return;
-  if (press.active) slide(event);
-  else {
-   const dx = Math.abs(event.clientX - press.x);
-   const dy = Math.abs(event.clientY - press.y);
-   if (dx >= 5 && dx > dy) beginSlide(event.clientX);
-   else if (dy > 12 && dy > dx) end(event, false);
-  }
- });
- bar.addEventListener('pointerup', event => end(event, true));
- bar.addEventListener('pointercancel', event => end(event, false));
- bar.addEventListener('lostpointercapture', event => end(event, false));
- bar.addEventListener('pointerleave', event => { if (!press?.active) end(event, false) });
- for (const button of buttons) button.onclick = () => {
-  if (!ignoreClick) setTab86(button.dataset.tab);
- };
+ for(const button of buttons)button.onclick=()=>{if(Date.now()>=suppressUntil)setTab86(button.dataset.tab)};
 }
 const settingPaths={layout:'M4 5h7v6H4z M13 5h7v6h-7z M4 13h16v6H4z',themes:'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1 M7.5 10h.01 M11 7h.01 M15 8h.01 M17 11h.01',studio:'M4 5h16v14H4z M10 9l5 3-5 3z',network:'M3 9a14 14 0 0 1 18 0 M6 12a9 9 0 0 1 12 0 M9 15a5 5 0 0 1 6 0 M12 18h.01',shield:'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z M9 12l2 2 4-4',manage:'M4 6h16 M4 12h16 M4 18h16 M8 4v4 M15 10v4 M10 16v4',performance:'M12 3v9l5 3 M21 12a9 9 0 1 1-9-9',backup:'M4 12a8 8 0 1 0 2-5 M4 4v5h5 M12 8v5l3 2'};
 function addRow(container,icon,title,subtitle,page){const button=document.createElement('button');button.type='button';const symbol=txt('span','','sora-setting-icon'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS('http://www.w3.org/2000/svg','path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',settingPaths[page]||settingPaths.layout);svg.append(path);symbol.append(svg);const labels=document.createElement('span');labels.className='sora-setting-text';labels.append(txt('strong',title));if(subtitle)labels.append(txt('small',subtitle));button.append(symbol,labels,txt('span','‹','sora-settings-chevron'));button.onclick=()=>settingsPage(page);container.append(button)}
@@ -336,11 +354,69 @@ function renderSettingsRoot() {
   for (const [label, detail, page] of rows) addRow(menu, '', label, detail, page);
   box.append(menu);
  }
+ const quick=txt('button','خيارات الإعدادات','sora-settings-quick');
+ quick.type='button';
+ quick.onclick=()=>{
+  const items=[
+   {title:'ستوديو المشغّل',icon:'play.rectangle',action:()=>settingsPage('studio')},
+   {title:'الاتصال والبروكسي',icon:'wifi',action:()=>settingsPage('network')},
+   {title:'الحماية',icon:'shield',action:()=>settingsPage('shield')},
+   {title:'المظهر والخلفية',icon:'paintpalette',action:()=>settingsPage('themes')}
+  ];
+  if(!window.soraPlayerUI112?.native(quick,items))settingsPage('studio');
+ };
+ box.append(quick);
  if (window.__soraAppVersion) box.append(txt('p', 'SORA ' + window.__soraAppVersion, 'sora-version'));
 }
-let settingsRootScroll=0;
+let settingsRootScroll=0, settingsBackPreview=null;
+function settingsBackGesture121() {
+ const section=el('sora86Settings');
+ if(!section)return;
+ let swipe=null, preview=null;
+ function clear(commit){
+  if(!swipe)return;
+  const wasActive=swipe.active;
+  swipe=null;
+  preview?.remove();preview=null;
+  section.classList.remove('sora-settings-drag');
+  section.style.removeProperty('--sora-back-shift');
+  if(commit&&wasActive)returnSettingsRoot();
+ }
+ section.addEventListener('touchstart',event=>{
+  if(!subpage||!settingsBackPreview||event.touches.length!==1)return;
+  const t=event.touches[0],width=innerWidth;
+  if(t.clientX>18&&t.clientX<width-18)return;
+  swipe={id:t.identifier,x:t.clientX,y:t.clientY,sign:t.clientX<width/2?1:-1,active:false,progress:0};
+ },{passive:true});
+ section.addEventListener('touchmove',event=>{
+  if(!swipe)return;
+  const t=[...event.changedTouches].find(touch=>touch.identifier===swipe.id);
+  if(!t)return;
+  const x=(t.clientX-swipe.x)*swipe.sign,y=Math.abs(t.clientY-swipe.y);
+  if(!swipe.active){
+   if(y>12&&y>x){clear(false);return}
+   if(x<7||x<y)return;
+   swipe.active=true;
+   preview=settingsBackPreview.cloneNode(true);
+   preview.removeAttribute('id');
+   for(const node of preview.querySelectorAll('[id]'))node.removeAttribute('id');
+   preview.classList.add('sora-settings-back-preview');
+   preview.setAttribute('aria-hidden','true');
+   preview.inert=true;
+   section.prepend(preview);
+   section.classList.add('sora-settings-drag');
+  }
+  if(event.cancelable)event.preventDefault();
+  swipe.progress=Math.max(0,Math.min(innerWidth,x));
+  section.style.setProperty('--sora-back-shift',swipe.sign*swipe.progress+'px');
+  preview.style.clipPath=swipe.sign>0?'inset(0 '+(innerWidth-swipe.progress)+'px 0 0)':
+   'inset(0 0 0 '+(innerWidth-swipe.progress)+'px)';
+ },{passive:false});
+ section.addEventListener('touchend',()=>clear(!!swipe&&swipe.progress>innerWidth*.25),{passive:true});
+ section.addEventListener('touchcancel',()=>clear(false),{passive:true});
+}
 function returnSettingsRoot(){subpage='';document.body.classList.remove('sora-subpage');renderSettingsRoot();requestAnimationFrame(()=>window.scrollTo({top:settingsRootScroll,behavior:'auto'}))}
-function settingsPage(page){if(!subpage)settingsRootScroll=window.scrollY;subpage=page;document.body.classList.add('sora-subpage');const box=el('sora86SettingsBody');if(!box)return;
+function settingsPage(page){if(!subpage){settingsRootScroll=window.scrollY;settingsBackPreview=el('sora86SettingsBody')?.cloneNode(true)}subpage=page;document.body.classList.add('sora-subpage');const box=el('sora86SettingsBody');if(!box)return;
  const labels={layout:'واجهة التطبيق',themes:'المظهر والثيمات',studio:'استوديو المشغل',network:'الاتصال التلقائي',shield:'الحماية',manage:'إدارة المواقع',performance:'الأداء والبطارية',backup:'النسخ الاحتياطي'};
  box.replaceChildren();const head=document.createElement('div');head.className='sora-section-header';const back=txt('button','رجوع ›');back.onclick=returnSettingsRoot;head.append(back,txt('h2',labels[page]||'الإعدادات'));box.append(head);
  const container=document.createElement('div');box.append(container);
@@ -563,6 +639,15 @@ function studioSettings(parent){studioHistory=[];studioFuture=[];studioDraft=clo
  const tools=boxCard(parent);const mode=document.createElement('select');mode.id='soraStudioMode';mode.style.cssText='width:100%;padding:11px;border-radius:11px;background:#26242e;color:white;border:1px solid #ffffff44';
  [['inlinePortrait','داخل الصفحة · طولي'],['inlineLandscape','داخل الصفحة · عرضي'],['fullPortrait','ملء الشاشة · طولي'],['fullLandscape','ملء الشاشة · عرضي']].forEach(([v,n])=>{const o=document.createElement('option');o.value=v;o.textContent=n;mode.append(o)});mode.value=studioMode;mode.onchange=()=>{studioMode=mode.value;studioSelected=menu?'panel':null;drawStudio()};tools.append(mode);let menu=false;const demo=txt('button','تعديل قائمة •••');tools.append(demo);demo.onclick=()=>{menu=!menu;studioSelected=menu?'panel':null;demo.textContent=menu?'العودة لأدوات المشغل':'تعديل قائمة •••';drawStudio()};
  const preview=document.createElement('div');preview.id='sora86StudioPreview';tools.append(preview);
+ const liveMenu=txt('button','معاينة قائمة الآيفون');
+ liveMenu.type='button';tools.append(liveMenu);
+ liveMenu.onclick=()=>{
+  const items=Object.entries(window.soraPlayerUI112?.labels||{}).map(([key,title])=>({
+   title,icon:key==='cc'?'captions.bubble':'slider.horizontal.3',
+   action:()=>{if(!menu)demo.click();previewMenu=key;drawStudio()}
+  }));
+  if(!window.soraPlayerUI112?.native(liveMenu,items)){if(!menu)demo.click()}
+ };
  const ui=window.soraPlayerUI112;
  const menuSkin=txt('div','','sora-studio-skin');
  if(ui)ui.addStyles(menuSkin);
@@ -595,7 +680,18 @@ function studioSettings(parent){studioHistory=[];studioFuture=[];studioDraft=clo
  function drawStudio(){preview.style.aspectRatio=studioMode.toLowerCase().includes('landscape')?'16 / 9':'3 / 4';preview.replaceChildren();for(const a of studioItems()){if(menu!==(a.id==="panel"))continue;
  const item=txt('div',labels(a.id),'sora-studio-item');
  if(menu)demoMenu(item);item.dataset.id=a.id;item.setAttribute('aria-selected',String(a.id===studioSelected));
- const size=()=>{const r=preview.getBoundingClientRect();item.style.left='clamp('+Math.min(r.width*.475,a.w/2)+'px,'+a.x+'%,calc(100% - '+Math.min(r.width*.475,a.w/2)+'px))';item.style.top='clamp('+a.h/2+'px,'+a.y+'%,calc(100% - '+a.h/2+'px))';item.style.width=Math.min(r.width*.95,menu?226:a.w)+'px';item.style.height=menu?'auto':a.h+'px';if(menu)item.style.maxHeight=Math.max(100,r.height-10)+'px';item.style.fontSize=menu?'14px':(a.id==='subtitle'?Math.max(11,a.h*.7):Math.max(10,Math.min(a.h*.47,19)))+'px';item.style.backgroundColor=['seek','subtitle','elapsed','remaining'].includes(a.id)?'transparent':`rgba(255,255,255,${(100-studioDraft.glass)/420})`};size();
+ const size=()=>{
+  const r=preview.getBoundingClientRect();
+  if(menu){
+   const width=Math.min(r.width-12,196);
+   item.style.width=width+'px';item.style.height='auto';
+   item.style.left=Math.max(width/2+6,Math.min(r.width-width/2-6,r.width*a.x/100))+'px';
+   item.style.top=Math.max(5,Math.min(95,a.y))+'%';
+   item.style.maxHeight=Math.max(100,r.height-10)+'px';
+  }else if(ui)Object.assign(item.style,ui.geometry(a,r.width,r.height));
+  item.style.fontSize=(a.id==='subtitle'?Math.max(11,a.h*.7):Math.max(10,Math.min(a.h*.47,19)))+'px';
+  if(!menu) item.style.backgroundColor=['seek','subtitle','elapsed','remaining'].includes(a.id)?'transparent':'#14141da8';
+ };size();
  if(a.id==='seek'){item.style.height='8px';item.style.borderRadius='10px';item.style.background='linear-gradient(90deg,#fff 35%,#ffffff6a 35%)';item.textContent=''}
  if(studioSelected===a.id)item.append(txt('span','','sora-studio-handle'));
  item.addEventListener('pointerdown',e=>{if(menu&&e.target.closest('button'))return;e.stopPropagation();e.preventDefault();studioSelected=a.id;pushUndo();const sx=e.clientX,sy=e.clientY,ox=a.x,oy=a.y,ow=a.w,oh=a.h,resize=!menu&&e.target.classList.contains('sora-studio-handle');item.setPointerCapture(e.pointerId);
@@ -608,7 +704,7 @@ function studioSettings(parent){studioHistory=[];studioFuture=[];studioDraft=clo
  drawSelected()}
  function drawSelected(){dimensions.replaceChildren();const a=studioItems().find(a=>a.id===studioSelected);if(!a){dimensions.append(txt('p','حدد عنصرًا لتعديل عرضه وارتفاعه.'));return}
  dimensions.append(txt('p','العنصر: '+labels(a.id)));if(menu){for(const [label,k] of [['أفقي','x'],['رأسي','y']]){const input=slider(dimensions,label,Math.round(a[k]),0,100,n=>{a[k]=n;const i=preview.firstChild;i.style[k==='x'?'left':'top']='clamp('+(k==='x'?i.offsetWidth:i.offsetHeight)/2+'px,'+n+'%,calc(100% - '+(k==='x'?i.offsetWidth:i.offsetHeight)/2+'px))'});input.onpointerdown=pushUndo}return}
- slider(dimensions,'العرض',Math.round(a.w),12,300,n=>{a.w=n;const item=preview.querySelector('.sora-studio-item[data-id="'+a.id+'"]');if(item)item.style.width=Math.min(preview.clientWidth*.95,n)+'px'});slider(dimensions,'الارتفاع',Math.round(a.h),5,90,n=>{a.h=n;const item=preview.querySelector('.sora-studio-item[data-id="'+a.id+'"]');if(item)item.style.height=n+'px'})}
+ slider(dimensions,'العرض',Math.round(a.w),12,300,n=>{a.w=n;const item=preview.querySelector('.sora-studio-item[data-id="'+a.id+'"]');if(item&&ui)Object.assign(item.style,ui.geometry(a,preview.clientWidth,preview.clientHeight))});slider(dimensions,'الارتفاع',Math.round(a.h),5,90,n=>{a.h=n;const item=preview.querySelector('.sora-studio-item[data-id="'+a.id+'"]');if(item&&ui)Object.assign(item.style,ui.geometry(a,preview.clientWidth,preview.clientHeight))})}
  drawStudio();
 }
 function applyPageZoom() {
@@ -618,7 +714,7 @@ function applyPageZoom() {
   'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
  window.webkit?.messageHandlers?.soraZoom?.postMessage({allowed});
 }
-function init(){applyPageZoom();
+function init(){applyPageZoom();settingsBackGesture121();
  let shadeQueued=false;
  addEventListener('scroll',()=>{
   if(shadeQueued||reducedMotion())return;
@@ -741,7 +837,7 @@ const siteArt112=(raw,base)=>{
  try {
   if(!raw)return '';
   const candidate=new URL(raw,base);
-  return safeImage(candidate.href)?candidate.href:'';
+  return window.soraMediaURL121.safeImage(candidate.href)?candidate.href:'';
  } catch { return '' }
 };
 function siteContents112(doc,base) {
@@ -750,13 +846,15 @@ function siteContents112(doc,base) {
  for(const link of main.querySelectorAll('a[href]')){
   if(link.closest('nav,header,footer,aside,form,[role="navigation"]'))continue;
   const image=link.querySelector('img');
-  const label=(link.querySelector('h2,h3,h4')?.textContent||link.getAttribute('aria-label')||image?.alt||link.textContent).trim().replace(/\s+/g,' ');
+  const label=(link.querySelector('h2,h3,h4')?.textContent||link.getAttribute('data-episode-title')||link.getAttribute('aria-label')||image?.alt||link.textContent).trim().replace(/\s+/g,' ');
   if(!label||label.length>125)continue;
   try {
    const url=new URL(link.getAttribute('href'),base);
    url.hash='';
    if(url.origin!==base.origin||url.username||url.password||url.href===base.href||
-      !/(?:^|\/)(?:anime|series|show|tv|film|movie|episode|watch|title|detail|play)[\/-]/i.test(url.pathname)||
+      !(/(?:^|\/)(?:anime|series|show|tv|film|movie|episode|watch|title|detail|play)[\/-]/i.test(url.pathname) ||
+       ['episode','ep'].some(key=>url.searchParams.has(key)) ||
+       /(?:الحلقة|episode)\s*\d+/i.test(label) && !!link.closest('main,article,[class*="episode" i]'))||
       /\/(?:tag|search|account|login|register|category|forum)(?:\/|$)/i.test(url.pathname))continue;
    if(entries.has(url.href))continue;
    const art=siteArt112(image?.getAttribute('data-src')||image?.getAttribute('src'),base);
@@ -776,7 +874,7 @@ window.soraCloseSite112=()=>{
  return true;
 };
 window.soraOpenSite112=async entry=>{
- if(!entry||!safeURL(entry.url))return;
+ if(!entry||!window.soraMediaURL121?.safeURL(entry.url))return;
  let isSupported=false;
  try{isSupported=site94(entry.url)}catch{}
  if(!isSupported){openInside(entry.url);return}
@@ -861,7 +959,7 @@ function resultLinks(doc, target, query) {
     const raw = artwork?.getAttribute('data-src') || artwork?.getAttribute('src');
     if (raw) {
      const href = new URL(raw,target).href;
-     if (safeImage(href)) image = href;
+     if (window.soraMediaURL121.safeImage(href)) image=href;
     }
    } catch {}
    const score = words.join(' ') === tokens.join(' ') ? 0 :

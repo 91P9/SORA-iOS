@@ -565,3 +565,56 @@ body.sora-keyboard-open .sora-activity { display:none; }
 .sora-manual-proxy code { flex:1; overflow-wrap:anywhere; }
 .sora-studio-item.sora-player-menu { display:block; padding:4px!important; border-radius:17px!important; }
 .sora-studio-item.sora-player-menu .sora-player-row { pointer-events:auto; }
+
+/* Compact, readable controls and stable right-to-left rails. */
+:root[data-sora-layout="3"] #allView .sora-source-catalog :is(.grid,#personal):not([data-sora-folded="true"]) {
+ display:flex;
+ direction:rtl;
+ flex-flow:row nowrap;
+ justify-content:flex-start;
+ scroll-snap-type:x proximity;
+}
+:root[data-sora-layout="3"] #allView .sora-source-catalog .managed-row {
+ flex:0 0 clamp(99px,28vw,148px);
+ scroll-snap-align:start;
+}
+body .sora-tabs { touch-action:none; }
+body .sora-tabs button { touch-action:none; }
+body .sora-resume-button.has-art { min-height:clamp(240px,44svh,440px); }
+body .sora-resume-button .sora-resume-image {
+ object-fit:contain;
+ object-position:center top;
+}
+body .sora-resume-labels strong { font-size:clamp(17px,4.8vw,25px); text-wrap:balance; }
+body .sora-resume-labels { text-shadow:0 1px 4px #000b; }
+body .sora-recent-cover img { object-fit:contain; background:#14141d; }
+body #soraSitePopup121 {
+ position:fixed;
+ z-index:2400;
+ width:min(202px,calc(100vw - 14px));
+ max-height:60svh;
+ transform-origin:top left;
+}
+body #sora86StudioPreview .sora-studio-item { color:#fff; text-shadow:0 1px 3px #000; }
+body #sora86StudioPreview .sora-studio-item:is([data-id="elapsed"],[data-id="remaining"]){
+ background:#15151dbf!important; border-radius:6px;
+}
+body #sora86StudioPreview .sora-player-menu { color:#fff; text-shadow:none; }
+
+body #sora86SettingsBody .sora-settings-quick {
+ min-height:44px; border-radius:14px; padding-inline:14px;
+ border:1px solid #ffffff2d; color:#f8eee5; background:#25242d;
+}
+body #sora86Settings .sora-settings-group-title { letter-spacing:0; color:#f2ccac; }
+body #sora86Settings .sora-settings-list {
+ background:#24232daf!important; border-color:#ffffff2a!important;
+ -webkit-backdrop-filter:blur(24px) saturate(1.15);
+ backdrop-filter:blur(24px) saturate(1.15);
+}
+.sora-settings-back-preview {
+ position:fixed;z-index:1400;inset:0;
+ background:#121218;display:block!important;overflow:hidden;
+ padding:max(22px,env(safe-area-inset-top)) 16px 20px;
+ pointer-events:none;contain:paint;
+}
+.sora-settings-drag>#sora86SettingsBody { transform:translate3d(var(--sora-back-shift,0px),0,0); }

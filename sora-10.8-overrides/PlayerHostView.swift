@@ -9,8 +9,14 @@ struct PlayerHostView: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: BrowserController, context: Context) {}
 }
 
-final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, UIEditMenuInteractionDelegate, UIPopoverPresentationControllerDelegate, UIGestureRecognizerDelegate {
     private var home: WKWebView!
+    private lazy var soraMenu = UIEditMenuInteraction(delegate: self)
+    private var soraMenuItems: [UIMenuElement] = []
+    private var soraMenuAnchor = CGRect.zero
+    private var homeBackSnapshot: UIView?
+    private var backPanInProgress = false
+
     private var browser: WKWebView!
     private var previews: SoraPreviewCapture?
     private let stack = UIStackView()
@@ -503,6 +509,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         c.mediaTypesRequiringUserActionForPlayback = []
         c.preferences.javaScriptCanOpenWindowsAutomatically = false
         c.userContentController.add(self, name: "soraOpen")
+        c.userContentController.add(self, name: "soraMenu121")
+        if homePage { c.userContentController.add(self, name: "soraSiteForm121") }
         if homePage {
             c.userContentController.add(self, name: "soraPreview")
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "غير متاح"
@@ -538,6 +546,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             c.userContentController.addUserScript(WKUserScript(source: s, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
         }
         let w = WKWebView(frame: .zero, configuration: c)
+        w.allowsBackForwardNavigationGestures = !homePage
         w.navigationDelegate = self; w.uiDelegate = self
         w.scrollView.contentInsetAdjustmentBehavior = .never
         w.isOpaque = false; w.backgroundColor = UIColor(red: 0.06, green: 0.06, blue: 0.09, alpha: 1)
@@ -609,6 +618,13 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         ])
         stack.addArrangedSubview(barContainer); stack.addArrangedSubview(home); stack.addArrangedSubview(browser); browser.isHidden = true
         barContainer.isHidden = true
+        view.addInteraction(soraMenu)
+        for edge in [UIRectEdge.left, UIRectEdge.right] {
+            let back = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(previewBack121(_:)))
+            back.edges = edge
+            back.delegate = self
+            browser.addGestureRecognizer(back)
+        }
         configureSourceDock()
         applyChromeGlass99(chromeGlassLevel99, tint: nil)
         if let u = Bundle.main.url(forResource: "index", withExtension: "html") { home.loadFileURL(u, allowingReadAccessTo: u.deletingLastPathComponent()) }
@@ -805,6 +821,181 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         default: break
         }
     }
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let edge = gestureRecognizer as? UIScreenEdgePanGestureRecognizer,
+              edge.view === browser else { return true }
+        return !browser.isHidden && !browser.canGoBack && !cinema && homeBackSnapshot != nil
+    }
+
+    @objc private func previewBack121(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        guard let snapshot = homeBackSnapshot else { return }
+        let sign: CGFloat = gesture.edges == .left ? 1 : -1
+        let distance = max(0, sign * gesture.translation(in: view).x)
+        let width = max(1, browser.bounds.width)
+        switch gesture.state {
+        case .began:
+            backPanInProgress = true
+            snapshot.frame = browser.convert(browser.bounds, to: view)
+            snapshot.isUserInteractionEnabled = false
+            // Reveal the cached home view only inside the dragged edge.
+            view.insertSubview(snapshot, aboveSubview: stack)
+            snapshot.layer.mask = CALayer()
+            snapshot.layer.mask?.backgroundColor = UIColor.black.cgColor
+            snapshot.layer.mask?.frame = .zero
+        case .changed:
+            guard backPanInProgress else { return }
+            let shift = min(width, distance)
+            browser.transform = CGAffineTransform(translationX: sign * shift, y: 0)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            snapshot.layer.mask?.frame = CGRect(x: sign > 0 ? 0 : width - shift,
+                                                y: 0, width: shift, height: snapshot.bounds.height)
+            CATransaction.commit()
+        case .ended, .cancelled, .failed:
+            backPanInProgress = false
+            let commit = gesture.state == .ended &&
+                (distance > width * 0.28 || (distance > 45 && sign * gesture.velocity(in: view).x > 550))
+            if commit {
+                showSources(section: "home")
+            } else {
+                snapshot.removeFromSuperview()
+                snapshot.layer.mask = nil
+                if UIAccessibility.isReduceMotionEnabled { browser.transform = .identity }
+                else { UIView.animate(withDuration: 0.2) { self.browser.transform = .identity } }
+            }
+        default: break
+        }
+    }
+
+    private func menuAnchor121(_ payload: [String: Any], from webView: WKWebView, mainFrame: Bool) -> CGRect {
+        guard mainFrame, let rect = payload["rect"] as? [String: Double],
+              let x = rect["x"], let y = rect["y"], let width = rect["width"], let height = rect["height"],
+              [x,y,width,height].allSatisfy(\.isFinite) else {
+            let visible = webView.convert(webView.bounds, to: view)
+            return CGRect(x: visible.minX + 18, y: visible.minY + 30, width: 32, height: 38)
+        }
+        let local = CGRect(x: x, y: y, width: max(1,width), height: max(1,height))
+        let target = webView.convert(local, to: view).intersection(view.bounds.insetBy(dx: 2, dy: 2))
+        return target.isNull || target.isEmpty ? CGRect(x: 16, y: view.safeAreaInsets.top + 16, width: 36, height: 36) : target
+    }
+
+    private func presentSoraMenu121(_ message: WKScriptMessage) {
+        guard let webView = message.webView, !webView.isHidden,
+              let payload = message.body as? [String: Any],
+              let serial = payload["serial"] as? String, serial.utf8.count < 40,
+              let rows = payload["rows"] as? [[String: Any]], !rows.isEmpty else { return }
+        if webView === home && !message.frameInfo.isMainFrame { return }
+        let frame = message.frameInfo
+        var remaining = 40
+        func element(_ row: [String: Any], level: Int) -> UIMenuElement? {
+            guard remaining > 0, level <= 2, let title = row["title"] as? String, !title.isEmpty else { return nil }
+            remaining -= 1
+            let name = String(title.prefix(70))
+            let image = (row["icon"] as? String).flatMap { UIImage(systemName: String($0.prefix(40))) }
+            if let children = row["children"] as? [[String: Any]], level < 2 {
+                let group = children.prefix(20).compactMap { element($0, level: level + 1) }
+                return group.isEmpty ? nil : UIMenu(title: name, image: image, children: group)
+            }
+            guard let key = row["id"] as? String, key.utf8.count < 18 else { return nil }
+            let attributes: UIMenuElement.Attributes = row["destructive"] as? Bool == true ? .destructive : []
+            return UIAction(title: name, image: image, attributes: attributes,
+                            state: row["selected"] as? Bool == true ? .on : .off) { [weak webView] _ in
+                webView?.callAsyncJavaScript("window.soraNativeMenuAction121?.(serial,key)", arguments: ["serial":serial,"key":key],
+                                            in: frame, in: .page, completionHandler: nil)
+            }
+        }
+        let items = rows.prefix(10).compactMap { element($0, level: 0) }
+        guard !items.isEmpty else { return }
+        soraMenuItems = items
+        soraMenuAnchor = menuAnchor121(payload, from: webView, mainFrame: frame.isMainFrame)
+        let point = CGPoint(x: soraMenuAnchor.midX, y: soraMenuAnchor.midY)
+        soraMenu.presentEditMenu(with: UIEditMenuConfiguration(identifier: serial, sourcePoint: point))
+    }
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+                             suggestedActions: [UIMenuElement]) -> UIMenu? {
+        soraMenuItems.isEmpty ? nil : UIMenu(children: soraMenuItems)
+    }
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction,
+                             targetRectFor configuration: UIEditMenuConfiguration) -> CGRect { soraMenuAnchor }
+
+    private func presentSiteForm121(_ body: Any) {
+        guard let payload = body as? [String: Any], presentedViewController == nil else { return }
+        let editing = payload["editing"] as? Bool == true
+        let controller = UIViewController()
+        controller.modalPresentationStyle = .popover
+        controller.preferredContentSize = CGSize(width: 320, height: 231)
+        let form = UIStackView()
+        form.axis = .vertical
+        form.spacing = 9
+        form.translatesAutoresizingMaskIntoConstraints = false
+        controller.view.addSubview(form)
+        NSLayoutConstraint.activate([
+            form.leadingAnchor.constraint(equalTo: controller.view.leadingAnchor, constant: 13),
+            form.trailingAnchor.constraint(equalTo: controller.view.trailingAnchor, constant: -13),
+            form.topAnchor.constraint(equalTo: controller.view.topAnchor, constant: 13)
+        ])
+        let title = UILabel()
+        title.text = editing ? "تعديل الموقع" : "إضافة موقع"
+        title.font = .preferredFont(forTextStyle: .headline)
+        title.textAlignment = .right
+        let url = UITextField()
+        url.borderStyle = .roundedRect
+        url.placeholder = "رابط الموقع"
+        url.keyboardType = .URL
+        url.autocapitalizationType = .none
+        url.autocorrectionType = .no
+        url.textContentType = .URL
+        url.textAlignment = .left
+        url.text = (payload["url"] as? String).map { String($0.prefix(2500)) }
+        let name = UITextField()
+        name.borderStyle = .roundedRect
+        name.placeholder = "الاسم (اختياري)"
+        name.textAlignment = .right
+        name.text = (payload["name"] as? String).map { String($0.prefix(120)) }
+        let buttons = UIStackView()
+        buttons.spacing = 8
+        buttons.distribution = .fillEqually
+        buttons.semanticContentAttribute = .forceRightToLeft
+        for (label,open) in [("حفظ وفتح",true),("حفظ",false)] {
+            let button = UIButton(configuration: open ? .filled() : .tinted())
+            button.setTitle(label, for: .normal)
+            button.addAction(UIAction { [weak self, weak controller, weak url, weak name] _ in
+                guard let self, let value = url?.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !value.isEmpty else { url?.becomeFirstResponder(); return }
+                let label = name?.text ?? ""
+                controller?.dismiss(animated: true) {
+                    self.home.callAsyncJavaScript("window.soraSaveNativeSite121?.(url,name,open)",
+                          arguments: ["url":value,"name":label,"open":open], in: nil, in: .page, completionHandler: nil)
+                }
+            }, for: .touchUpInside)
+            buttons.addArrangedSubview(button)
+        }
+        for field in [url,name] { field.heightAnchor.constraint(equalToConstant: 40).isActive = true }
+        form.addArrangedSubview(title)
+        form.addArrangedSubview(url)
+        form.addArrangedSubview(name)
+        form.addArrangedSubview(buttons)
+        if !editing {
+            let bulk = UIButton(configuration: .plain())
+            bulk.setTitle("إضافة عدة روابط", for: .normal)
+            bulk.addAction(UIAction { [weak self, weak controller] _ in
+                controller?.dismiss(animated: true) { self?.home.evaluateJavaScript("window.soraOpenBulkSite121?.()") }
+            }, for: .touchUpInside)
+            form.addArrangedSubview(bulk)
+        }
+        if let popover = controller.popoverPresentationController {
+            popover.sourceView = view
+            popover.sourceRect = menuAnchor121(payload, from: home, mainFrame: true)
+            popover.permittedArrowDirections = [.up, .down]
+            popover.delegate = self
+        }
+        present(controller, animated: true)
+    }
+
+    func adaptivePresentationStyle(for controller: UIPresentationController) -> UIModalPresentationStyle { .none }
+
     private func control(_ image: String, _ label: String, _ action: Selector?) -> UIButton {
         let button = UIButton(type: .system)
         button.setImage(UIImage(systemName: image), for: .normal)
@@ -820,6 +1011,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
     private func showSources(section: String) {
         let returningFromSite = !browser.isHidden
+        homeBackSnapshot?.removeFromSuperview()
+        homeBackSnapshot = nil
+        browser.transform = .identity
+        backPanInProgress = false
         resumeRequest = nil
         cinema = false
         barContainer.isHidden = true
@@ -906,6 +1101,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         siteRoot = url; pendingPageURL = url
         recoveryRunning = false; proxyInUse = false; recoveryCount = 0; pageLoaded = false
         automaticConnection.reset()
+        if !home.isHidden {
+            homeBackSnapshot = home.snapshotView(afterScreenUpdates: false)
+        }
         home.isHidden = true; browser.isHidden = false
         barContainer.isHidden = false
         titleLabel.text = url.host ?? "SORA"
@@ -1060,7 +1258,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             guard size.width > 0, size.height > 0,
                   size.width <= 8000, size.height <= 8000,
                   size.width * size.height <= 25_000_000 else { return }
-            let scale = min(1, min(420 / max(size.width, 1), 360 / max(size.height, 1)))
+            let scale = min(1, min(640 / max(size.width, 1), 540 / max(size.height, 1)))
             let scaled = CGSize(width: max(1, size.width * scale), height: max(1, size.height * scale))
             let jpeg = UIGraphicsImageRenderer(size: scaled).jpegData(withCompressionQuality: 0.65) { _ in
                 image.draw(in: CGRect(origin: .zero, size: scaled))
@@ -1136,6 +1334,14 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "soraMenu121", message.webView === home || message.webView === browser {
+            presentSoraMenu121(message)
+            return
+        }
+        if message.name == "soraSiteForm121", message.webView === home, message.frameInfo.isMainFrame {
+            presentSiteForm121(message.body)
+            return
+        }
         if message.name == "soraPreview", message.webView === home, message.frameInfo.isMainFrame, let url = message.body as? String { if url == "__clear__" { previews?.clear() } else { previews?.request(url) }; return }
         if message.name == "soraMedia", message.webView === browser { handleMedia(message); return }
         if message.name == "soraPopup", message.webView === browser,
@@ -1195,6 +1401,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         if message.name == "soraHistory", message.webView === browser,
            message.frameInfo.isMainFrame, let payload = message.body as? [String: String] {
             if let url = payload["url"], url == browser.url?.absoluteString,
+               let frame = payload["frame"], frame.utf8.count < 250_000, frame.hasPrefix("data:image/jpeg;base64,") {
+                home.callAsyncJavaScript("window.soraEpisodeImage?.(url,image,\"frame\")",
+                                         arguments: ["url":url, "image":frame], in: nil, in: .page, completionHandler: nil)
+            } else if let url = payload["url"], url == browser.url?.absoluteString,
                let position = Double(payload["position"] ?? ""), position.isFinite, position >= 0,
                let duration = Double(payload["duration"] ?? ""), duration.isFinite, duration > 0 {
                 home.callAsyncJavaScript("window.soraRecordProgress?.(url,position,duration)",
