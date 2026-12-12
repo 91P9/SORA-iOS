@@ -567,21 +567,25 @@ function renderSettingsRoot() {
 }
 let settingsRootScroll=0, settingsBackPreview=null;
 function settingsBackGesture121() {
- const section=el('sora86Settings');
- if(!section)return;
+ let section,site=false;
  let swipe=null, preview=null,settling=false;
  function clear(commit){
   if(!swipe)return;
   const wasActive=swipe.active;
   swipe=null;settling=false;
+  preview?.getAnimations().forEach(animation=>animation.cancel());
   preview?.remove();preview=null;
   section.classList.remove('sora-settings-drag');
   section.style.removeProperty('--sora-back-shift');
-  if(commit&&wasActive&&subpage&&document.body.dataset.page==='settings')returnSettingsRoot();
+  if(!commit||!wasActive)return;
+  if(site&&document.body.dataset.page==='home')window.soraCloseSite112?.();
+  else if(!site&&subpage&&document.body.dataset.page==='settings')returnSettingsRoot();
  }
  document.addEventListener('touchstart',event=>{
-  if(document.body.dataset.page!=='settings'||event.target.closest('.sora-tabs,.help-bubble12'))return;
-  if(settling||!subpage||!settingsBackPreview||event.touches.length!==1)return;
+  if(settling||event.touches.length!==1||event.target.closest('.sora-tabs,.help-bubble12'))return;
+  site=document.body.dataset.page==='home'&&!el('soraSiteView').hidden;
+  if(!site&&(document.body.dataset.page!=='settings'||!subpage||!settingsBackPreview))return;
+  section=el(site?'allView':'sora86Settings');
   const t=event.touches[0],width=innerWidth;
   const sign=getComputedStyle(section).direction==='rtl'?-1:1;
   if(sign<0?t.clientX<width-32:t.clientX>32)return;
@@ -602,7 +606,8 @@ function settingsBackGesture121() {
    if(y>12&&y>x){clear(false);return}
    if(x<7||x<y)return;
    swipe.active=true;
-   preview=settingsBackPreview;
+   preview=site?window.soraSitePreview12:settingsBackPreview;
+   if(!preview){clear(false);return}
    preview.removeAttribute('id');
    for(const node of preview.querySelectorAll('[id]'))node.removeAttribute('id');
    preview.classList.add('sora-settings-back-preview');
@@ -610,7 +615,7 @@ function settingsBackGesture121() {
    preview.inert=true;
    preview.style.clipPath='inset(0 100% 0 0)';
    section.prepend(preview);
-   preview.scrollTop=settingsRootScroll;
+   preview.scrollTop=site?window.soraSiteScroll12:settingsRootScroll;
    section.classList.add('sora-settings-drag');
   }
   if(event.cancelable)event.preventDefault();
@@ -623,7 +628,7 @@ function settingsBackGesture121() {
   if(!swipe||settling)return;
   const commit=!!swipe.active&&!cancelled&&(swipe.progress>innerWidth*.27||
    swipe.progress>54&&event.timeStamp-swipe.time<260);
-  const body=el('sora86SettingsBody');
+  const body=el(site?'soraSiteView':'sora86SettingsBody');
   if(!swipe.active||reducedMotion()||!body?.animate){clear(commit);return}
   settling=true;
   const from=swipe.sign*swipe.progress,to=commit?swipe.sign*innerWidth:0;
@@ -1381,9 +1386,9 @@ function siteContents112(doc,base) {
        /(?:الحلقة|episode)\s*\d+/i.test(label) && !!link.closest('main,article,[class*="episode" i]'))||
       /\/(?:tag|search|account|login|register|category|forum)(?:\/|$)/i.test(url.pathname))continue;
    if(entries.has(url.href))continue;
-   const art=siteArt112(image?.getAttribute('data-src')||image?.getAttribute('src'),base);
+   const art=siteArt112(image?.getAttribute('data-src')||image?.getAttribute('data-lazy-src')||image?.getAttribute('data-original')||image?.getAttribute('src'),base);
    entries.set(url.href,{name:label,url:url.href,art});
-   if(entries.size===24)break;
+   if(entries.size===120)break;
   }catch{}
  }
  return [...entries.values()];
@@ -1391,6 +1396,7 @@ function siteContents112(doc,base) {
 window.soraCloseSite112=()=>{
  if(!$('soraSiteView')||$('soraSiteView').hidden)return false;
  siteRun112?.abort();siteRun112=null;
+ window.soraSitePreview12=null;
  $('soraSiteView').hidden=true;
  $('soraSiteView').replaceChildren();
  document.body.classList.remove('sora-site-active');
@@ -1404,6 +1410,15 @@ window.soraOpenSite112=async entry=>{
  if(!isSupported){openInside(entry.url);return}
  if(!$('soraSiteView').hidden)window.soraCloseSite112();
  siteReturn112=scrollY;
+ window.soraSiteScroll12=siteReturn112;
+ const preview=node('div','site-preview12');
+ for(const element of [document.querySelector('main>header'),$('soraResume'),document.querySelector('.sora-source-catalog')]){
+  if(!element||element.hidden)continue;
+  const copy=element.cloneNode(true);
+  for(const image of copy.querySelectorAll('img'))image.loading='lazy';
+  preview.append(copy);
+ }
+ window.soraSitePreview12=preview;
  const controller=siteRun112=new AbortController();
  const section=$('soraSiteView'), header=node('div','sora-site-view-head');
  const title=node('h2','',entry.name);
@@ -1429,7 +1444,7 @@ window.soraOpenSite112=async entry=>{
  for(const item of list){
   const button=node('button','sora-site-work');button.type='button';
   if(item.art){
-   const image=new Image();image.src=item.art;image.alt='';image.loading='lazy';image.referrerPolicy='no-referrer';
+   const image=new Image();image.alt='';image.loading='lazy';image.referrerPolicy='no-referrer';image.src=item.art;
    image.onerror=()=>image.remove();button.append(image);
   }
   button.append(node('span','',item.name));
@@ -1610,7 +1625,7 @@ async function search94(query) {
  });
  if (controller.signal.aborted) return;
  run94 = null;
- activeQuery112='';task112('search','finish');publishActivity112('اكتمل البحث');
+ activeQuery112='';task112('search','finish');if(document.body.dataset.page!=='search')publishActivity112('اكتمل البحث · '+found+' نتيجة');
  save('sora.meta94',meta94);
  status.textContent = found ? found + ' نتيجة' : 'ما لقينا نتائج مطابقة';
 }
@@ -1654,16 +1669,19 @@ function boot94(){
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot94);else boot94();
 let auditStatus={state:'idle',total:0,checked:0,live:0,quarantined:0};
+let activityTimer12;
 function publishActivity112(text) {
  const badge=$('soraActivity');
  if(!badge)return;
+ clearTimeout(activityTimer12);
  badge.hidden=!text;
  badge.textContent=text;
+ if(text)activityTimer12=setTimeout(()=>{badge.hidden=true},3200);
 }
 window.soraProxyAuditUpdate=(state,total,checked,live,quarantined)=>{
  const previous=auditStatus.state;
  auditStatus={state,total,checked,live,quarantined};
- if(state==='finished'&&previous!=='finished')publishActivity112('اكتمل فحص البروكسيات');
+ if(state==='finished'&&previous!=='finished')publishActivity112('اكتمل فحص البروكسيات · استجاب '+live+' من '+total);
  if(state==='paused'&&previous!=='paused')publishActivity112('توقّف الفحص في الخلفية');
  document.dispatchEvent(new Event('sora-audit-state'));
 };
@@ -1721,7 +1739,7 @@ function proxyAuditControls(parent){
 }
 const feedList94=[["SOCKS5", "monosans", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt"], ["SOCKS5", "proxmint", "https://raw.githubusercontent.com/proxmint/free-proxy-list/main/proxies/socks5.txt"], ["SOCKS5", "Dahono-com", "https://raw.githubusercontent.com/Dahono-com/free-proxy-list/main/proxies/socks5.txt"], ["HTTP", "monosans", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt"], ["HTTP", "proxmint", "https://raw.githubusercontent.com/proxmint/free-proxy-list/main/proxies/http.txt"], ["HTTP", "Dahono-com", "https://raw.githubusercontent.com/Dahono-com/free-proxy-list/main/proxies/http.txt"], ["SOCKS5", "TheSpeedX", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks5.txt"], ["HTTP", "TheSpeedX", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt"], ["SOCKS5", "hookzof", "https://raw.githubusercontent.com/hookzof/socks5_list/master/proxy.txt"], ["SOCKS5", "roosterkid", "https://raw.githubusercontent.com/roosterkid/openproxylist/main/SOCKS5_RAW.txt"], ["HTTP", "roosterkid", "https://raw.githubusercontent.com/roosterkid/openproxylist/main/HTTPS_RAW.txt"], ["SOCKS5", "officialputuid", "https://raw.githubusercontent.com/officialputuid/KangProxy/KangProxy/socks5/socks5.txt"], ["HTTP", "officialputuid", "https://raw.githubusercontent.com/officialputuid/KangProxy/KangProxy/https/https.txt"], ["SOCKS5", "ALIILAPRO", "https://raw.githubusercontent.com/ALIILAPRO/Proxy/main/socks5.txt"], ["HTTP", "ALIILAPRO", "https://raw.githubusercontent.com/ALIILAPRO/Proxy/main/http.txt"], ["SOCKS5", "proxyscrape", "https://cdn.jsdelivr.net/gh/proxyscrape/free-proxy-list@main/proxies/protocols/socks5/data.txt"], ["HTTP", "proxyscrape", "https://cdn.jsdelivr.net/gh/proxyscrape/free-proxy-list@main/proxies/protocols/http/data.txt"], ["SOCKS5", "proxifly", "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/protocols/socks5/data.txt"], ["HTTP", "proxifly", "https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/protocols/http/data.txt"], ["SOCKS5", "FusionProxies", "https://raw.githubusercontent.com/FusionProxies/free-proxy-list/main/proxies/socks5.txt"], ["HTTP", "FusionProxies", "https://raw.githubusercontent.com/FusionProxies/free-proxy-list/main/proxies/http.txt"], ["SOCKS5", "maximilianfeix", "https://raw.githubusercontent.com/maximilianfeix/free-proxy-list/main/socks5.txt"], ["HTTP", "maximilianfeix", "https://raw.githubusercontent.com/maximilianfeix/free-proxy-list/main/http.txt"], ["SOCKS5", "databay-labs", "https://raw.githubusercontent.com/databay-labs/free-proxy-list/master/socks5.txt"], ["HTTP", "databay-labs", "https://raw.githubusercontent.com/databay-labs/free-proxy-list/master/http.txt"], ["SOCKS5", "proxio-io", "https://raw.githubusercontent.com/proxio-io/proxy-list/main/socks5.txt"], ["HTTP", "proxio-io", "https://raw.githubusercontent.com/proxio-io/proxy-list/main/http.txt"], ["SOCKS5", "proxy-free", "https://raw.githubusercontent.com/proxy-free/free-proxy-list/main/socks5.txt"], ["HTTP", "proxy-free", "https://raw.githubusercontent.com/proxy-free/free-proxy-list/main/http.txt"], ["SOCKS5", "hproxy-com", "https://raw.githubusercontent.com/hproxy-com/free-proxy-list/main/socks5.txt"], ["HTTP", "hproxy-com", "https://raw.githubusercontent.com/hproxy-com/free-proxy-list/main/http.txt"], ["SOCKS5", "jetkai", "https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-socks5.txt"], ["HTTP", "jetkai", "https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-http.txt"], ["SOCKS5", "ProxyScrape API", "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&proxy_format=protocolipport&format=text&protocol=socks5"], ["HTTP", "ProxyScrape API", "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&proxy_format=protocolipport&format=text&protocol=http"]];
 function feeds94(parent){
- const box=node('div','sora-settings-card'),title=node('h3','','تحديث قوائم البروكسي'),hint=node('p','setting-note12','حالة مصادر البروكسي ونتائج آخر تحديث.'),start=node('button','','فحص وتحديث القوائم'),auto=node('button'),out=node('p'),list=node('div');
+ const box=node('div','sora-settings-card'),title=node('h3','','تحديث قوائم البروكسي'),hint=node('p','setting-note12','تُقارن أول ١٠٠٠ عنوان من كل قائمة بآخر تحديث ناجح.'),start=node('button','','فحص وتحديث القوائم'),auto=node('button'),out=node('p'),list=node('div');
  const savedPrefs=read('sora.feedPrefs94',{skip:[],auto:true}),prefs={skip:Array.isArray(savedPrefs?.skip)?savedPrefs.skip.filter(Number.isInteger):[],auto:savedPrefs?.auto!==false,last:Number(savedPrefs?.last)||0},rawStats=read('sora.feedStats94',{}),stats=rawStats&&typeof rawStats==='object'&&!Array.isArray(rawStats)?rawStats:{};let ctrl;
  box.append(title,hint,start,auto,out,list);parent.append(box);
  function draw(){
@@ -1754,9 +1772,9 @@ function feeds94(parent){
  }catch{if(!ctrl.signal.aborted)stats[i]={...prev,error:true,time:Date.now()}}
  if(!ctrl.signal.aborted)out.textContent='فُحصت '+(++done)+' من '+active.length+' · سليمة الصيغة '+ok
  });
- out.textContent=(ctrl.signal.aborted?'توقف الفحص':'اكتمل الفحص')+' · '+ok+' من '+done+' قوائم قابلة للقراءة. المقارنة لأول ١٠٠٠ عنوان بكل قائمة.';
+ out.textContent=(ctrl.signal.aborted?'توقف الفحص':'اكتمل الفحص')+' · '+ok+' من '+done+' قوائم قابلة للقراءة';
  if(ok&&!ctrl.signal.aborted)prefs.last=Date.now();save('sora.feedPrefs94',prefs);try{localStorage.setItem('sora.feedStats94',JSON.stringify(stats))}catch{out.textContent+=' لم تتوفر مساحة لحفظ المقارنة.'}
- if(!ctrl.signal.aborted)publishActivity112('اكتمل الفحص · '+ok+' من '+done+' قوائم');
+ if(!ctrl.signal.aborted&&!box.getClientRects().length)publishActivity112('اكتمل الفحص · '+ok+' من '+done+' قوائم');
  ctrl=null;start.textContent='فحص وتحديث القوائم';draw()
  };
  draw();if(prefs.auto&&Date.now()-(prefs.last||0)>86400000)setTimeout(()=>{if(box.isConnected&&!ctrl)start.click()},350)
