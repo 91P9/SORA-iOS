@@ -657,6 +657,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
         let w = WKWebView(frame: .zero, configuration: c)
         w.allowsBackForwardNavigationGestures = !homePage
+        w.scrollView.delaysContentTouches = false
         w.navigationDelegate = self; w.uiDelegate = self
         w.scrollView.contentInsetAdjustmentBehavior = .never
         w.isOpaque = false; w.backgroundColor = UIColor(red: 0.06, green: 0.06, blue: 0.09, alpha: 1)
@@ -683,10 +684,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         stack.axis = .vertical; stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
         NSLayoutConstraint.activate([stack.topAnchor.constraint(equalTo: view.topAnchor),stack.bottomAnchor.constraint(equalTo: view.bottomAnchor),stack.leadingAnchor.constraint(equalTo: view.leadingAnchor),stack.trailingAnchor.constraint(equalTo: view.trailingAnchor)])
-        bar.axis = .horizontal; bar.alignment = .center; bar.spacing = 10; bar.isLayoutMarginsRelativeArrangement = true
-        bar.layoutMargins = UIEdgeInsets(top: 8,left: 14,bottom: 8,right: 14)
+        bar.axis = .horizontal; bar.alignment = .center; bar.spacing = 5; bar.isLayoutMarginsRelativeArrangement = true
+        bar.layoutMargins = UIEdgeInsets(top: 3,left: 9,bottom: 3,right: 9)
         bar.backgroundColor = UIColor(red: 0.06, green: 0.06, blue: 0.09, alpha: 1)
-        bar.layer.cornerRadius = 22
+        bar.layer.cornerRadius = 17
         bar.layer.cornerCurve = .continuous
         bar.clipsToBounds = true
         bar.layer.borderWidth = 0.5
@@ -969,13 +970,19 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             backPanInProgress = false
             let commit = gesture.state == .ended &&
                 (distance > width * 0.28 || (distance > 45 && sign * gesture.velocity(in: view).x > 550))
-            if commit {
-                showSources(section: "home")
-            } else {
+            // Keep the underlying page visible until the transition settles.
+            snapshot.layer.mask = nil
+            view.insertSubview(snapshot, belowSubview: stack)
+            let target = commit ? sign * width : 0
+            let generation = pageGeneration
+            UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.19,
+                           delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
+                self.browser.transform = CGAffineTransform(translationX: target, y: 0)
+            } completion: { [weak self] _ in
                 snapshot.removeFromSuperview()
-                snapshot.layer.mask = nil
-                if UIAccessibility.isReduceMotionEnabled { browser.transform = .identity }
-                else { UIView.animate(withDuration: 0.2) { self.browser.transform = .identity } }
+                guard let self, self.pageGeneration == generation else { return }
+                if commit { self.showSources(section: "origin") }
+                else { self.browser.transform = .identity }
             }
         default: break
         }
@@ -1322,7 +1329,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         automaticConnection.reset()
         proxyInUse = false; recoveryRunning = false; recoveryCount = 0
         let safeSection = ["home", "recent", "fav", "search", "settings"].contains(section) ? section : "home"
-        if returningFromSite && safeSection == "home" {
+        if returningFromSite && section == "origin" {
+            home.evaluateJavaScript("window.soraRestoreReturn?.()")
+        } else if returningFromSite && safeSection == "home" {
             home.evaluateJavaScript("selectTab('home', false); window.soraRestoreReturn?.();")
         } else {
             home.evaluateJavaScript("selectTab('\(safeSection)')")
@@ -1381,6 +1390,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
     @objc private func goBack() {
         if !browser.isHidden && browser.canGoBack { cancelPendingRecovery(); recoveryCount = 0; browser.goBack(); return }
+        if !browser.isHidden { showSources(section: "origin"); return }
         home.evaluateJavaScript("window.soraNavigateBack99?.()") { [weak self] result, _ in
             guard let self else { return }
             if (result as? Bool) != true { self.showHomeSources() }
