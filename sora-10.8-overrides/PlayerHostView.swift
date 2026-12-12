@@ -3,17 +3,17 @@ import WebKit
 import AVFoundation
 import Network
 import CryptoKit
+import PhotosUI
+import UniformTypeIdentifiers
+import ImageIO
 
 struct PlayerHostView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> BrowserController { BrowserController() }
     func updateUIViewController(_ uiViewController: BrowserController, context: Context) {}
 }
 
-final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, UIEditMenuInteractionDelegate, UIPopoverPresentationControllerDelegate, UIGestureRecognizerDelegate {
+final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, UIPopoverPresentationControllerDelegate, UIGestureRecognizerDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
     private var home: WKWebView!
-    private lazy var soraMenu = UIEditMenuInteraction(delegate: self)
-    private var soraMenuItems: [UIMenuElement] = []
-    private var soraMenuAnchor = CGRect.zero
     private var homeBackSnapshot: UIView?
     private var backPanInProgress = false
 
@@ -263,14 +263,14 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         case "cancel":
             automaticConnection.cancelProxyAudit()
             publishProxyAudit("cancelled", total: 0, checked: 0, live: 0, quarantined: 0)
-        case "start":
+        case "start", "quick":
             keepWorking("proxies") { [weak self] in
                 guard let self else { return }
                 self.automaticConnection.cancelProxyAudit()
                 let (_,total,checked,live,quarantined) = self.proxyAuditSnapshot
                 self.publishProxyAudit("paused", total: total, checked: checked, live: live, quarantined: quarantined)
             }
-            automaticConnection.auditAllProxies { [weak self] state, total, checked, live, quarantined in
+            automaticConnection.auditAllProxies(quick: action == "quick") { [weak self] state, total, checked, live, quarantined in
                 self?.publishProxyAudit(state, total: total, checked: checked, live: live, quarantined: quarantined)
             }
         case "status":
@@ -289,6 +289,99 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private let remoteAdHostsKey = "sora.remoteAdHosts.v96"
     private let remoteAdListUpdatedKey = "sora.remoteAdListUpdated.v96"
     private let remoteAdListURL = URL(string: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/popupads-onlydomains.txt")!
+    private let extraAdURL123 = URL(string: "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt")!
+    private let extraAdHostsKey123 = "sora.adguardHosts123"
+    private let extraAdUpdatedKey123 = "sora.adguardUpdated123"
+    private let extraAdEnabledKey123 = "sora.adguardEnabled123"
+    private var extraAdRefreshing123 = false
+    private var extraAdEnabled123: Bool { UserDefaults.standard.bool(forKey: extraAdEnabledKey123) }
+    private var extraAdHosts123: [String] {
+        extraAdEnabled123 ? UserDefaults.standard.stringArray(forKey: extraAdHostsKey123) ?? [] : []
+    }
+
+    private func publishExtraAd123(_ message: String = "") {
+        let last = (UserDefaults.standard.object(forKey: extraAdUpdatedKey123) as? Date)?.timeIntervalSince1970 ?? 0
+        home?.callAsyncJavaScript("window.soraAdExtra123?.(enabled,busy,last,message)", arguments: [
+            "enabled": extraAdEnabled123, "busy": extraAdRefreshing123, "last": last, "message": message
+        ], in: nil, in: .page, completionHandler: nil)
+    }
+
+    private func refreshExtraAd123(force: Bool = false) {
+        guard extraAdEnabled123, !extraAdRefreshing123 else { publishExtraAd123(); return }
+        let updated = UserDefaults.standard.object(forKey: extraAdUpdatedKey123) as? Date ?? .distantPast
+        guard force || Date().timeIntervalSince(updated) >= 86400 else { return }
+        guard !baselineCompiling else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.refreshExtraAd123(force: force) }
+            return
+        }
+        extraAdRefreshing123 = true
+        publishExtraAd123()
+        let request = URLRequest(url: extraAdURL123, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+        session.dataTask(with: request) { [weak self] data, response, error in
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let hosts: [String]? = {
+                guard error == nil, status == 200, let data, data.count <= 6_500_000,
+                      let text = String(data: data, encoding: .utf8) else { return nil }
+                var targets = Set<String>(), exceptions = Set<String>()
+                for raw in text.split(whereSeparator: \.isNewline) {
+                    let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let exempt = line.hasPrefix("@@||")
+                    guard exempt || line.hasPrefix("||") else { continue }
+                    let parts = line.dropFirst(exempt ? 4 : 2).split(separator: "^", maxSplits: 1, omittingEmptySubsequences: false)
+                    guard parts.count == 2, !parts[0].contains("*"),
+                          let domain = Self.normalizedBlockDomain(String(parts[0])) else { continue }
+                    if exempt { exceptions.insert(domain) }
+                    else if parts[1].isEmpty { targets.insert(domain) }
+                }
+                let protected = Set(exceptions.flatMap { domain in
+                    let parts = domain.split(separator: ".")
+                    return parts.indices.dropLast().map { parts[$0...].joined(separator: ".") }
+                })
+                let safe = targets.filter { domain in
+                    guard !protected.contains(domain) else { return false }
+                    let parts = domain.split(separator: ".")
+                    return !parts.indices.dropLast().contains { exceptions.contains(parts[$0...].joined(separator: ".")) }
+                }
+                return safe.count >= 100 ? Array(safe.sorted().prefix(6500)) : nil
+            }()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.extraAdRefreshing123 = false
+                guard self.extraAdEnabled123 else { self.publishExtraAd123(); return }
+                if status == 410 {
+                    UserDefaults.standard.removeObject(forKey: self.extraAdHostsKey123)
+                    UserDefaults.standard.removeObject(forKey: self.extraAdUpdatedKey123)
+                    UserDefaults.standard.set(false, forKey: self.extraAdEnabledKey123)
+                    self.rebuildAdSources123()
+                    self.publishExtraAd123("أوقف المصدر قائمته.")
+                } else if let hosts {
+                    self.rebuildAdSources123(extra: hosts) { [weak self] ok in
+                        guard let self else { return }
+                        if ok, self.extraAdEnabled123 {
+                            UserDefaults.standard.set(hosts, forKey: self.extraAdHostsKey123)
+                            UserDefaults.standard.set(Date(), forKey: self.extraAdUpdatedKey123)
+                        }
+                        self.publishExtraAd123(ok ? "" : "تعذر تركيب القواعد المحدّثة.")
+                    }
+                } else {
+                    self.publishExtraAd123("تعذّر تحديث المصدر. تبقى القواعد المحفوظة فعّالة.")
+                }
+            }
+        }.resume()
+    }
+
+    private func rebuildAdSources123(extra: [String]? = nil, completion: ((Bool) -> Void)? = nil) {
+        guard !baselineCompiling else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                self?.rebuildAdSources123(extra: extra, completion: completion)
+            }
+            return
+        }
+        let cache = UserDefaults.standard.stringArray(forKey: remoteAdHostsKey) ??
+            UserDefaults.standard.stringArray(forKey: "sora.remoteAdHosts.v95") ?? []
+        compileShield(cache, extra: extra) { completion?($0) }
+    }
+
     private func domainShieldRule(_ hostname: String) -> [String: Any] {
         let escaped = NSRegularExpression.escapedPattern(for: hostname)
         return ["trigger": ["url-filter": "^https?://([^/:@?#]+\\.)?" + escaped + "[/:?#]"], "action": ["type": "block"]]
@@ -302,8 +395,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
     }
 
-    private func compileShield(_ remote: [String], completion: @escaping (Bool) -> Void) {
-        let domains = Set(Self.nativeAdHosts).union(remote)
+    private func compileShield(_ remote: [String], extra: [String]? = nil, completion: @escaping (Bool) -> Void) {
+        let domains = Set(Self.nativeAdHosts).union(remote).union(extraAdEnabled123 ? extra ?? extraAdHosts123 : [])
         let rules = domains.sorted().map(domainShieldRule)
         guard let payload = try? JSONSerialization.data(withJSONObject: rules),
               let encoded = String(data: payload, encoding: .utf8) else { completion(false); return }
@@ -339,6 +432,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.refreshRemoteAdShieldIfNeeded(force: force) }
             return
         }
+        if !force { refreshExtraAd123() }
         guard force || Date().timeIntervalSince(last) >= 86400 else { return }
         adRefreshState = "loading"
         publishAdRefresh()
@@ -418,7 +512,20 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         guard let request = body as? [String: String], let action = request["action"] else { return }
         if action == "list" { publishShield(); return }
         if action == "refreshStatus" { publishAdRefresh(); return }
-        if action == "refresh" { refreshRemoteAdShieldIfNeeded(force: true); return }
+        if action == "refresh" {
+            refreshRemoteAdShieldIfNeeded(force: true)
+            refreshExtraAd123(force: true)
+            return
+        }
+        if action == "extraStatus" { publishExtraAd123(); return }
+        if action == "enableExtra" || action == "disableExtra" {
+            let enabled = action == "enableExtra"
+            UserDefaults.standard.set(enabled, forKey: extraAdEnabledKey123)
+            rebuildAdSources123()
+            if enabled { refreshExtraAd123(force: true) }
+            publishExtraAd123()
+            return
+        }
         if action == "removeStored" || action == "removeRelated" {
             guard let entry = request["value"], let type = request["type"],
                   ["domain", "path"].contains(type) else { return }
@@ -510,7 +617,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         c.preferences.javaScriptCanOpenWindowsAutomatically = false
         c.userContentController.add(self, name: "soraOpen")
         c.userContentController.add(self, name: "soraMenu121")
-        if homePage { c.userContentController.add(self, name: "soraSiteForm121") }
+        if homePage {
+            c.userContentController.add(self, name: "soraSiteForm121")
+            c.userContentController.add(self, name: "soraWallpaper123")
+        }
         if homePage {
             c.userContentController.add(self, name: "soraPreview")
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "غير متاح"
@@ -618,9 +728,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         ])
         stack.addArrangedSubview(barContainer); stack.addArrangedSubview(home); stack.addArrangedSubview(browser); browser.isHidden = true
         barContainer.isHidden = true
-        view.addInteraction(soraMenu)
         for edge in [UIRectEdge.left, UIRectEdge.right] {
             let back = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(previewBack121(_:)))
+            back.cancelsTouchesInView = true
             back.edges = edge
             back.delegate = self
             browser.addGestureRecognizer(back)
@@ -867,6 +977,169 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
     }
 
+    private let wallpaperKey123 = "sora.wallpaper.native123"
+    private var pendingWallpaper123: (data: Data, mime: String)?
+    private var wallpaperTransfer123 = UUID()
+
+    private var wallpaperFile123: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("SoraWallpaper123")
+    }
+
+    private func wallpaperCommand123(_ action: String) {
+        switch action {
+        case "choose":
+            guard presentedViewController == nil else { return }
+            let menu = UIAlertController(title: "اختيار خلفية", message: nil, preferredStyle: .actionSheet)
+            menu.addAction(UIAlertAction(title: "ألبوم الصور", style: .default) { [weak self] _ in
+                guard let self else { return }
+                var configuration = PHPickerConfiguration()
+                configuration.filter = .any(of: [.images, .livePhotos, .videos])
+                configuration.preferredAssetRepresentationMode = .current
+                configuration.selectionLimit = 1
+                let picker = PHPickerViewController(configuration: configuration)
+                picker.delegate = self
+                self.present(picker, animated: true)
+            })
+            menu.addAction(UIAlertAction(title: "الملفات", style: .default) { [weak self] _ in
+                guard let self else { return }
+                let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.image, .movie], asCopy: true)
+                picker.delegate = self
+                self.present(picker, animated: true)
+            })
+            menu.addAction(UIAlertAction(title: "إلغاء", style: .cancel))
+            if let popover = menu.popoverPresentationController {
+                popover.sourceView = view
+                popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+            }
+            present(menu, animated: true)
+        case "load":
+            guard let mime = UserDefaults.standard.string(forKey: wallpaperKey123),
+                  let data = try? Self.readWallpaper123(wallpaperFile123) else { return }
+            streamWallpaper123(data, mime: mime, preview: false)
+        case "commit":
+            guard let entry = pendingWallpaper123 else { return }
+            do {
+                try FileManager.default.createDirectory(at: wallpaperFile123.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try entry.data.write(to: wallpaperFile123, options: .atomic)
+                UserDefaults.standard.set(entry.mime, forKey: wallpaperKey123)
+                pendingWallpaper123 = nil
+                home.evaluateJavaScript("window.soraWallpaperSaved123?.()")
+            } catch { wallpaperStatus123("تعذر حفظ الخلفية. جرّب اختيارها مرة ثانية.") }
+        case "discard":
+            pendingWallpaper123 = nil
+            wallpaperTransfer123 = UUID()
+        case "reset":
+            pendingWallpaper123 = nil
+            wallpaperTransfer123 = UUID()
+            try? FileManager.default.removeItem(at: wallpaperFile123)
+            UserDefaults.standard.removeObject(forKey: wallpaperKey123)
+        default: break
+        }
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let provider = results.first?.itemProvider else { return }
+        wallpaperStatus123("جارٍ تجهيز المعاينة…")
+        if provider.canLoadObject(ofClass: PHLivePhoto.self) {
+            provider.loadObject(ofClass: PHLivePhoto.self) { [weak self] object, _ in
+                guard let live = object as? PHLivePhoto else {
+                    DispatchQueue.main.async { self?.wallpaperStatus123("تعذر قراءة حركة الصورة الحيّة.") }
+                    return
+                }
+                let assets = PHAssetResource.assetResources(for: live)
+                guard let resource = assets.first(where: { $0.type == .fullSizePairedVideo }) ??
+                        assets.first(where: { $0.type == .pairedVideo }) else {
+                    DispatchQueue.main.async { self?.wallpaperStatus123("مقطع الصورة الحيّة غير متاح.") }
+                    return
+                }
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mov")
+                let options = PHAssetResourceRequestOptions()
+                options.isNetworkAccessAllowed = true
+                PHAssetResourceManager.default().writeData(for: resource, toFile: url, options: options) { error in
+                    defer { try? FileManager.default.removeItem(at: url) }
+                    if error == nil { self?.readWallpaperSelection123(url, movie: true) }
+                    else { DispatchQueue.main.async { self?.wallpaperStatus123("تعذر تحميل مقطع الصورة الحيّة.") } }
+                }
+            }
+            return
+        }
+        guard let type = provider.registeredTypeIdentifiers.compactMap({ UTType($0) })
+            .first(where: { $0.conforms(to: .movie) || $0.conforms(to: .image) }) else {
+            wallpaperStatus123("صيغة الخلفية غير مدعومة.")
+            return
+        }
+        provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { [weak self] url, _ in
+            if let url { self?.readWallpaperSelection123(url, movie: type.conforms(to: .movie), fallbackType: type) }
+            else { DispatchQueue.main.async { self?.wallpaperStatus123("تعذر فتح الملف المختار.") } }
+        }
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first else { return }
+        let scope = url.startAccessingSecurityScopedResource()
+        defer { if scope { url.stopAccessingSecurityScopedResource() } }
+        let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType
+        readWallpaperSelection123(url, movie: type?.conforms(to: .movie) == true, fallbackType: type)
+    }
+
+    nonisolated private static func readWallpaper123(_ url: URL) throws -> Data {
+        let length = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard (1...22_000_000).contains(length) else { throw CocoaError(.fileReadTooLarge) }
+        let data = try Data(contentsOf: url)
+        guard data.count <= 22_000_000 else { throw CocoaError(.fileReadTooLarge) }
+        return data
+    }
+
+    nonisolated private func readWallpaperSelection123(_ url: URL, movie: Bool, fallbackType: UTType? = nil) {
+        let mime: String?
+        if movie {
+            mime = fallbackType?.preferredMIMEType ?? "video/quicktime"
+        } else if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let identifier = CGImageSourceGetType(source) {
+            mime = UTType(identifier as String)?.preferredMIMEType
+        } else {
+            mime = fallbackType?.preferredMIMEType
+        }
+        guard let data = try? Self.readWallpaper123(url), let mime,
+              mime.hasPrefix("image/") || mime.hasPrefix("video/") else {
+            DispatchQueue.main.async { [weak self] in self?.wallpaperStatus123("تعذر قراءة الخلفية. جرّب ملفًا أصغر من 22 ميغابايت.") }
+            return
+        }
+        DispatchQueue.main.async { [weak self] in
+            self?.pendingWallpaper123 = (data, mime)
+            self?.streamWallpaper123(data, mime: mime, preview: true)
+        }
+    }
+
+    private func wallpaperStatus123(_ text: String) {
+        home.callAsyncJavaScript("window.soraWallpaperStatus123?.(text)", arguments: ["text": text],
+                                 in: nil, in: .page, completionHandler: nil)
+    }
+
+    private func streamWallpaper123(_ data: Data, mime: String, preview: Bool) {
+        let token = UUID()
+        wallpaperTransfer123 = token
+        let id = token.uuidString
+        func send(at index: Int) {
+            guard wallpaperTransfer123 == token else { return }
+            let end = min(index + 384_000, data.count)
+            let chunk = data[index..<end].base64EncodedString()
+            let script = "window.soraWallpaperPart123?.(id,mime,preview,first,last,chunk)"
+            home.callAsyncJavaScript(script, arguments: [
+                "id": id, "mime": mime, "preview": preview, "first": index == 0, "last": end == data.count, "chunk": chunk
+            ], in: nil, in: .page) { [weak self] result in
+                guard let self, self.wallpaperTransfer123 == token else { return }
+                switch result {
+                case .success: if end < data.count { send(at: end) }
+                case .failure: self.wallpaperStatus123("تعذر تحميل معاينة الخلفية.")
+                }
+            }
+        }
+        send(at: 0)
+    }
+
     private func menuAnchor121(_ payload: [String: Any], from webView: WKWebView, mainFrame: Bool) -> CGRect {
         guard mainFrame, let rect = payload["rect"] as? [String: Double],
               let x = rect["x"], let y = rect["y"], let width = rect["width"], let height = rect["height"],
@@ -890,55 +1163,23 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             webView?.callAsyncJavaScript("window.soraNativeMenuAction121?.(serial,key)", arguments: ["serial": serial, "key": key],
                                         in: frame, in: .page, completionHandler: nil)
         }
-        if payload["presentation"] as? String == "player",
-           presentedViewController == nil,
-           let controller = SoraPlaybackMenu(payload: rows, select: action) {
-            if let popover = controller.popoverPresentationController {
-                popover.sourceView = view
-                popover.sourceRect = menuAnchor121(payload, from: webView, mainFrame: frame.isMainFrame)
-                popover.permittedArrowDirections = [.up, .down]
-                popover.delegate = self
-            }
-            present(controller, animated: true)
-            return
+        guard presentedViewController == nil,
+              let controller = SoraPlaybackMenu(payload: rows, select: action) else { return }
+        if let popover = controller.popoverPresentationController {
+            popover.sourceView = view
+            popover.sourceRect = menuAnchor121(payload, from: webView, mainFrame: frame.isMainFrame)
+            popover.permittedArrowDirections = [.up, .down]
+            popover.delegate = self
         }
-        var remaining = 40
-        func element(_ row: [String: Any], level: Int) -> UIMenuElement? {
-            guard remaining > 0, level <= 2, let title = row["title"] as? String, !title.isEmpty else { return nil }
-            remaining -= 1
-            let name = String(title.prefix(70))
-            let image = (row["icon"] as? String).flatMap { UIImage(systemName: String($0.prefix(40))) }
-            if let children = row["children"] as? [[String: Any]], level < 2 {
-                let group = children.prefix(20).compactMap { element($0, level: level + 1) }
-                return group.isEmpty ? nil : UIMenu(title: name, image: image, children: group)
-            }
-            guard let key = row["id"] as? String, key.utf8.count < 18 else { return nil }
-            let attributes: UIMenuElement.Attributes = row["destructive"] as? Bool == true ? .destructive : []
-            return UIAction(title: name, image: image, attributes: attributes,
-                            state: row["selected"] as? Bool == true ? .on : .off) { _ in action(key) }
-        }
-        let items = rows.prefix(10).compactMap { element($0, level: 0) }
-        guard !items.isEmpty else { return }
-        soraMenuItems = items
-        soraMenuAnchor = menuAnchor121(payload, from: webView, mainFrame: frame.isMainFrame)
-        let point = CGPoint(x: soraMenuAnchor.midX, y: soraMenuAnchor.midY)
-        soraMenu.presentEditMenu(with: UIEditMenuConfiguration(identifier: serial, sourcePoint: point))
+        present(controller, animated: true)
     }
-
-    func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
-                             suggestedActions: [UIMenuElement]) -> UIMenu? {
-        soraMenuItems.isEmpty ? nil : UIMenu(children: soraMenuItems)
-    }
-
-    func editMenuInteraction(_ interaction: UIEditMenuInteraction,
-                             targetRectFor configuration: UIEditMenuConfiguration) -> CGRect { soraMenuAnchor }
 
     private func presentSiteForm121(_ body: Any) {
         guard let payload = body as? [String: Any], presentedViewController == nil else { return }
         let editing = payload["editing"] as? Bool == true
         let controller = UIViewController()
         controller.modalPresentationStyle = .popover
-        controller.preferredContentSize = CGSize(width: 320, height: 231)
+        controller.preferredContentSize = CGSize(width: 304, height: 190)
         let form = UIStackView()
         form.axis = .vertical
         form.spacing = 9
@@ -990,14 +1231,6 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         form.addArrangedSubview(url)
         form.addArrangedSubview(name)
         form.addArrangedSubview(buttons)
-        if !editing {
-            let bulk = UIButton(configuration: .plain())
-            bulk.setTitle("إضافة عدة روابط", for: .normal)
-            bulk.addAction(UIAction { [weak self, weak controller] _ in
-                controller?.dismiss(animated: true) { self?.home.evaluateJavaScript("window.soraOpenBulkSite121?.()") }
-            }, for: .touchUpInside)
-            form.addArrangedSubview(bulk)
-        }
         if let popover = controller.popoverPresentationController {
             popover.sourceView = view
             popover.sourceRect = menuAnchor121(payload, from: home, mainFrame: true)
@@ -1358,6 +1591,11 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             presentSiteForm121(message.body)
             return
         }
+        if message.name == "soraWallpaper123", message.webView === home, message.frameInfo.isMainFrame,
+           let action = message.body as? String {
+            wallpaperCommand123(action)
+            return
+        }
         if message.name == "soraPreview", message.webView === home, message.frameInfo.isMainFrame, let url = message.body as? String { if url == "__clear__" { previews?.clear() } else { previews?.request(url) }; return }
         if message.name == "soraMedia", message.webView === browser { handleMedia(message); return }
         if message.name == "soraPopup", message.webView === browser,
@@ -1522,11 +1760,43 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             if let url = pendingPageURL ?? browser.url ?? siteRoot { retryWithAlternative(url) }
         }
     }
+    func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
+                 completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        guard SORAProxyAuthGuard.requiresPassword(challenge) else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        completionHandler(.cancelAuthenticationChallenge, nil)
+        if webView === browser {
+            let space = challenge.protectionSpace
+            recoverAfterProxyAuthentication(host: space.host, port: space.port)
+        }
+    }
+
+    private func recoverAfterProxyAuthentication(host: String? = nil, port: Int? = nil) {
+        guard !browser.isHidden, automaticConnection.rejectActiveAuthentication(host: host, port: port) else { return }
+        proxyInUse = false
+        recoveryRunning = false
+        pageLoaded = false
+        let generation = pageGeneration
+        let url = pendingPageURL ?? browser.url ?? siteRoot
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.pageGeneration == generation, !self.browser.isHidden, let url else { return }
+            self.browser.stopLoading()
+            self.browser.load(URLRequest(url: url))
+        }
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
         if webView === browser, isBlockedURL(navigationResponse.response.url) { decisionHandler(.cancel); return }
+        if webView === browser, let response = navigationResponse.response as? HTTPURLResponse, response.statusCode == 407 {
+            decisionHandler(.cancel)
+            recoverAfterProxyAuthentication()
+            return
+        }
         if webView === browser, navigationResponse.isForMainFrame,
            let response = navigationResponse.response as? HTTPURLResponse,
-           [403,407,429,451,502,503,504].contains(response.statusCode),
+           [403,429,451,502,503,504].contains(response.statusCode),
            let url = response.url {
             decisionHandler(.allow)
             DispatchQueue.main.async { [weak self] in self?.retryWithAlternative(url) }
@@ -1604,7 +1874,8 @@ private final class SORAAutomaticConnection {
         let host: String
         let port: UInt16
         let kind: ProxyKind
-        var key: String { "\(kind.rawValue)://\(host):\(port)" }
+        var authority: String { "\(host):\(port)" }
+        var key: String { "\(kind.rawValue)://\(authority)" }
         init?(_ line: String, kind defaultKind: ProxyKind = .socks5) {
             var value = line.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             var kind = defaultKind
@@ -1697,6 +1968,21 @@ private final class SORAAutomaticConnection {
     private var auditLastFailure = UserDefaults.standard.dictionary(forKey: "sora.proxyAuditLastFailure.v95") as? [String: TimeInterval] ?? [:]
     private var auditGeneration = 0
     private var auditRunning = false
+    private let proxyAuthKey123 = "sora.proxyAuthDenied123"
+    private var authDenied = Set(UserDefaults.standard.stringArray(forKey: "sora.proxyAuthDenied123") ?? [])
+
+    private func recordProxyAuthentication(_ endpoint: Endpoint) {
+        guard authDenied.insert(endpoint.authority).inserted else { return }
+        UserDefaults.standard.set(Array(authDenied).sorted(), forKey: proxyAuthKey123)
+    }
+
+    func rejectActiveAuthentication(host: String?, port: Int?) -> Bool {
+        guard let active, host == nil || (active.host == host && Int(active.port) == port) else { return false }
+        recordProxyAuthentication(active)
+        reset()
+        status?("direct", "هذا البروكسي يطلب مصادقة. تم استبعاده واستعادة الاتصال المباشر.")
+        return true
+    }
     // Persistent, decaying observations. A successful probe is not proof of playback.
     private struct Health: Codable {
         var successes: Double = 0
@@ -1808,7 +2094,7 @@ private final class SORAAutomaticConnection {
                 URLError.timedOut.rawValue, URLError.networkConnectionLost.rawValue,
                 URLError.dnsLookupFailed.rawValue, URLError.notConnectedToInternet.rawValue
             ].contains(ns?.code ?? 0)
-            let denied = [403, 407, 429, 451, 502, 503, 504].contains(code)
+            let denied = [403, 429, 451, 502, 503, 504].contains(code)
             let body = String(decoding: data.prefix(65000), as: UTF8.self).lowercased()
             let challenge = body.contains("cf-chl-") || body.contains("just a moment...")
             let region = body.contains("not available in your country") ||
@@ -1876,7 +2162,7 @@ private final class SORAAutomaticConnection {
                 }.sorted { $0.key < $1.key }
                 let eligible = (priority + learned + items).filter {
                     failed[$0] == nil && self.failedActive[$0] == nil &&
-                    !self.quarantined.contains($0.key) && seen.insert($0).inserted
+                    !self.quarantined.contains($0.key) && !self.authDenied.contains($0.authority) && seen.insert($0).inserted
                 }
                 let order = self.ordered(eligible, scope: scope, priority: Set(priority), now: now)
                 self.race(Array(order.prefix(600)), page: url, target: target, media: media,
@@ -1920,7 +2206,7 @@ private final class SORAAutomaticConnection {
             completion(false)
         }
         func accept(_ endpoint: Endpoint) {
-            guard generation == ticket else { return }
+            guard generation == ticket, !authDenied.contains(endpoint.authority) else { return }
             var backups = standby[scope] ?? []
             if !backups.contains(endpoint) { backups.append(endpoint) }
             standby[scope] = Array(ordered(backups, scope: scope, priority: [], now: Date()).prefix(12))
@@ -1940,7 +2226,9 @@ private final class SORAAutomaticConnection {
             guard generation == ticket, !resolved else { return }
             if Date() >= expires { fail(); return }
             while running < limit && next < list.count {
-                let endpoint = list[next]; next += 1; running += 1
+                let endpoint = list[next]; next += 1
+                guard !authDenied.contains(endpoint.authority) else { continue }
+                running += 1
                 let started = Date()
                 let finish: (Bool) -> Void = { [weak self] ok in
                     DispatchQueue.main.async {
@@ -2009,6 +2297,7 @@ private final class SORAAutomaticConnection {
         }
         var values = manuallyAddedEndpoints
         if action == "manualAdd" {
+            guard !authDenied.contains(endpoint.authority) else { return "هذا البروكسي يطلب مصادقة" }
             guard !values.contains(endpoint) else { return "البروكسي موجود" }
             guard values.count < 50 else { return "الحد الأقصى 50 بروكسي" }
             values.append(endpoint)
@@ -2019,7 +2308,7 @@ private final class SORAAutomaticConnection {
     private func candidates(_ onResult: @escaping ([Endpoint]) -> Void, forceRefresh: Bool = false) {
         let completion: ([Endpoint]) -> Void = { [weak self] values in
             var seen = Set<Endpoint>()
-            onResult(((self?.manuallyAddedEndpoints ?? []) + values).filter { seen.insert($0).inserted })
+            onResult(((self?.manuallyAddedEndpoints ?? []) + values).filter { self?.authDenied.contains($0.authority) != true && seen.insert($0).inserted })
         }
         if !forceRefresh, Date().timeIntervalSince(cacheDate) < 900 && !cache.isEmpty { completion(cache); return }
         if forceRefresh { freshFeedWaiters.append(completion) }
@@ -2108,7 +2397,7 @@ private final class SORAAutomaticConnection {
     // Full-feed audit. A proxy is quarantined only after three failed full audits;
     // any later successful probe automatically restores it. A failed probe alone
     // cannot prove that a public endpoint is permanently dead.
-    func auditAllProxies(progress: @escaping (_ state: String, _ total: Int, _ checked: Int, _ live: Int, _ quarantined: Int) -> Void) {
+    func auditAllProxies(quick: Bool, progress: @escaping (_ state: String, _ total: Int, _ checked: Int, _ live: Int, _ quarantined: Int) -> Void) {
         guard #available(iOS 17.0, *) else {
             progress("unsupported", 0, 0, 0, quarantined.count)
             return
@@ -2119,14 +2408,15 @@ private final class SORAAutomaticConnection {
         progress("loading", 0, 0, 0, quarantined.count)
         candidates({ [weak self] endpoints in
             guard let self = self, self.auditGeneration == ticket else { return }
-            let list = Array(Set(endpoints)).sorted { $0.key < $1.key }
+            let ranked = self.ordered(Array(Set(endpoints)), scope: "*", priority: Set(self.manuallyAddedEndpoints), now: Date())
+            let list = quick ? Array(ranked.prefix(96)) : ranked
             guard !list.isEmpty else {
                 self.auditRunning = false
                 progress("finished", 0, 0, 0, self.quarantined.count)
                 return
             }
             self.runProxyAudit(list, generation: ticket, progress: progress)
-        }, forceRefresh: true)
+        }, forceRefresh: !quick)
     }
 
     func cancelProxyAudit() {
@@ -2144,8 +2434,8 @@ private final class SORAAutomaticConnection {
             guard self.auditGeneration == ticket else { return }
             progress(final ? "finished" : "running", total, checked, live, self.quarantined.count)
         }
-        func probe(_ endpoint: Endpoint, index: Int, done: @escaping (Bool, TimeInterval) -> Void) {
-            guard index < probes.count, let url = URL(string: probes[index]) else { done(false, 0); return }
+        func probe(_ endpoint: Endpoint, index: Int, done: @escaping (Bool, TimeInterval, Bool) -> Void) {
+            guard index < probes.count, let url = URL(string: probes[index]) else { done(false, 0, false); return }
             let config = URLSessionConfiguration.ephemeral
             config.timeoutIntervalForRequest = 4; config.timeoutIntervalForResource = 5
             config.httpShouldSetCookies = false; config.httpCookieStorage = nil; config.urlCredentialStorage = nil
@@ -2153,12 +2443,14 @@ private final class SORAAutomaticConnection {
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
             request.setValue("SORA-Proxy-Audit/1.0", forHTTPHeaderField: "User-Agent")
             let started = Date()
-            let session = URLSession(configuration: config)
+            let auth = SORAProxyAuthGuard()
+            let session = URLSession(configuration: config, delegate: auth, delegateQueue: nil)
             session.dataTask(with: request) { _, response, error in
                 let code = (response as? HTTPURLResponse)?.statusCode ?? 0
                 let ok = error == nil && (code == 204 || (200...299).contains(code))
                 session.finishTasksAndInvalidate()
-                if ok { done(true, Date().timeIntervalSince(started)) }
+                if auth.denied || code == 407 { done(false, 0, true) }
+                else if ok { done(true, Date().timeIntervalSince(started), false) }
                 else { probe(endpoint, index: index + 1, done: done) }
             }.resume()
         }
@@ -2166,10 +2458,11 @@ private final class SORAAutomaticConnection {
             guard self.auditGeneration == ticket else { return }
             while running < concurrency && next < total {
                 let endpoint = list[next]; next += 1; running += 1
-                probe(endpoint, index: 0) { ok, elapsed in
+                probe(endpoint, index: 0) { ok, elapsed, authentication in
                     DispatchQueue.main.async {
                         guard self.auditGeneration == ticket else { return }
                         running -= 1; checked += 1
+                        if authentication { self.recordProxyAuthentication(endpoint) }
                         if ok {
                             live += 1; self.auditFailures.removeValue(forKey: endpoint.key)
                             self.auditLastFailure.removeValue(forKey: endpoint.key)
@@ -2230,14 +2523,48 @@ private final class SORAAutomaticConnection {
         request.timeoutInterval = 6
         request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
         if media { request.setValue("bytes=0-65535", forHTTPHeaderField: "Range") }
-        let reader = SORAProbeReader(completion: completion)
+        let reader = SORAProbeReader { [weak self] code, data, mime, error in
+            if code == 407, let endpoint {
+                DispatchQueue.main.async { self?.recordProxyAuthentication(endpoint) }
+            }
+            completion(code, data, mime, error)
+        }
         let session = URLSession(configuration: config, delegate: reader, delegateQueue: nil)
         session.dataTask(with: request).resume()
     }
 }
 
 // Read only a small sample; a server ignoring Range must not download an entire episode.
-private final class SORAProbeReader: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+private class SORAProxyAuthGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private(set) var denied = false
+
+    static func requiresPassword(_ challenge: URLAuthenticationChallenge) -> Bool {
+        challenge.protectionSpace.isProxy() &&
+            challenge.protectionSpace.authenticationMethod != NSURLAuthenticationMethodServerTrust
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        respond(to: challenge, completionHandler: completionHandler)
+    }
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        respond(to: challenge, completionHandler: completionHandler)
+    }
+
+    private func respond(to challenge: URLAuthenticationChallenge,
+                         completionHandler: (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        if Self.requiresPassword(challenge) {
+            denied = true
+            completionHandler(.cancelAuthenticationChallenge, nil)
+        } else {
+            completionHandler(.performDefaultHandling, nil)
+        }
+    }
+}
+
+private final class SORAProbeReader: SORAProxyAuthGuard, URLSessionDataDelegate, @unchecked Sendable {
     private let completion: (Int, Data, String, Error?) -> Void
     private var body = Data(), code = 0, mime = "", reachedLimit = false
     init(completion: @escaping (Int, Data, String, Error?) -> Void) { self.completion = completion }
@@ -2252,7 +2579,7 @@ private final class SORAProbeReader: NSObject, URLSessionDataDelegate, @unchecke
         if body.count >= 65536 { reachedLimit = true; dataTask.cancel() }
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        completion(code, body, mime, reachedLimit ? nil : error)
+        completion(denied ? 407 : code, body, mime, reachedLimit ? nil : error)
         session.finishTasksAndInvalidate()
     }
 }
@@ -2409,6 +2736,7 @@ private final class SoraPlaybackMenu: UIViewController, UITableViewDataSource, U
         let symbol: String?
         let key: String?
         let selected: Bool
+        let destructive: Bool
         let children: [Row]
 
         init?(_ payload: [String: Any], depth: Int = 0) {
@@ -2417,6 +2745,7 @@ private final class SoraPlaybackMenu: UIViewController, UITableViewDataSource, U
             symbol = (payload["icon"] as? String).map { String($0.prefix(40)) }
             key = (payload["id"] as? String).flatMap { $0.count < 18 ? $0 : nil }
             selected = payload["selected"] as? Bool == true
+            destructive = payload["destructive"] as? Bool == true
             if depth < 2, let children = payload["children"] as? [[String: Any]] {
                 self.children = children.prefix(20).compactMap { Row($0, depth: depth + 1) }
             } else {
@@ -2499,6 +2828,7 @@ private final class SoraPlaybackMenu: UIViewController, UITableViewDataSource, U
         } else {
             let row = rows[indexPath.row - (hasBackRow ? 1 : 0)]
             content.text = row.title
+            if row.destructive { content.textProperties.color = .systemRed }
             content.image = row.symbol.flatMap { UIImage(systemName: $0) }
             cell.accessoryType = row.selected ? .checkmark : row.children.isEmpty ? .none : .disclosureIndicator
             cell.accessibilityLabel = row.title

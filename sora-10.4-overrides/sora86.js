@@ -33,7 +33,7 @@ function themeApply(){const t=themes[themeIndex];['--sora-tint','--sora-mid','--
  const playerGlass=Number.isFinite(Number(studio.glass))?Number(studio.glass):70;
  const still=localStorage.getItem(photoKey+'.still');
  root.style.setProperty('--sora-photo-still',photo&&still?`url("${still}")`:(photo?`url("${photo}")`:'none'));
- root.style.setProperty('--sora-photo',photo?`url("${photo}")`:'none');root.style.setProperty('--sora-photo-opacity',photo?'1':'0');root.style.setProperty('--sora-photo-darkness',String(photoDark/100));root.style.setProperty('--sora-photo-blur',photoBlur+'px');root.style.setProperty('--sora-glass-blur',Math.max(0,playerGlass)*.25+'px');applyGlobalGlass99(false);
+ root.style.setProperty('--sora-photo',photo?`url("${photo}")`:'none');root.style.setProperty('--sora-photo-opacity',photo||wallpaperMedia123?'1':'0');root.style.setProperty('--sora-photo-darkness',String(photoDark/100));root.style.setProperty('--sora-photo-blur',photoBlur+'px');root.style.setProperty('--sora-glass-blur',Math.max(0,playerGlass)*.25+'px');applyGlobalGlass99(false);
 }
 function applyGlobalGlass99(notify=true){
  const level=Math.max(0,Math.min(100,Number(chromeGlass99)||0));
@@ -386,7 +386,7 @@ function renderSettingsRoot() {
    {title:'الحماية',icon:'shield',action:()=>settingsPage('shield')},
    {title:'المظهر والخلفية',icon:'paintpalette',action:()=>settingsPage('themes')}
   ];
-  if(!window.soraPlayerUI112?.native(quick,items))settingsPage('studio');
+  if(!window.soraPlayerUI112?.native(quick,items,'player'))settingsPage('studio');
  };
  box.append(quick);
  if (window.__soraAppVersion) box.append(txt('p', 'SORA ' + window.__soraAppVersion, 'sora-version'));
@@ -408,8 +408,9 @@ function settingsBackGesture121() {
  section.addEventListener('touchstart',event=>{
   if(!subpage||!settingsBackPreview||event.touches.length!==1)return;
   const t=event.touches[0],width=innerWidth;
-  if(t.clientX>18&&t.clientX<width-18)return;
-  swipe={id:t.identifier,x:t.clientX,y:t.clientY,sign:t.clientX<width/2?1:-1,active:false,progress:0};
+  const sign=getComputedStyle(section).direction==='rtl'?-1:1;
+  if(sign<0?t.clientX<width-24:t.clientX>24)return;
+  swipe={id:t.identifier,x:t.clientX,y:t.clientY,sign,active:false,progress:0};
  },{passive:true});
  section.addEventListener('touchmove',event=>{
   if(!swipe)return;
@@ -491,48 +492,135 @@ function layoutSettings(parent){
 }
 applyLayout98();
 
-function themeSettings(parent){const heading=txt('p','كل ثيم له ألوانه الخاصة وزجاج متناغم معه. اختيارك يظهر فورًا.');parent.append(heading);
- const g=document.createElement('div');g.className='sora-themes';parent.append(g);
- themes.forEach((t,i)=>{const b=document.createElement('button');b.className='sora-theme';b.type='button';b.setAttribute('aria-pressed',String(i===themeIndex));
- const prev=document.createElement('div');prev.className='sora-theme-preview';prev.style.background=`radial-gradient(ellipse at 30% 0%,${t[1]},transparent 75%),linear-gradient(150deg,${t[2]},${t[3]})`;
- prev.append(txt('strong','SORA'));const tiles=document.createElement('div');tiles.className='sora-theme-tiles';for(let k=0;k<4;k++)tiles.append(document.createElement('i'));prev.append(tiles,txt('div','','sora-theme-bar'));b.append(prev,txt('span',t[0],'sora-theme-label'));
- b.onclick=()=>{themeIndex=i;localStorage.setItem(themeKey,i);themeApply();applyGlobalGlass99(true);for(const n of g.children)n.setAttribute('aria-pressed','false');b.setAttribute('aria-pressed','true');haptic()};g.append(b)});
- const glassCard=boxCard(parent);glassCard.append(txt('h3','شفافية Liquid Glass'),txt('p','غيّر شفافية قوائم SORA والأشرطة. تبقى النصوص والأزرار واضحة أثناء التغيير.'));
- slider(glassCard,'الشفافية · 0 معتم إلى 100 شفاف',chromeGlass99,0,100,n=>{chromeGlass99=n;save(chromeGlassKey99,n);applyGlobalGlass99(true)});
- const c=boxCard(parent);c.append(txt('h3','صورة شخصية كخلفية'),txt('p','اختر صورة من ألبوم الآيفون. تحفظ الخلفية على جهازك بعد تصغيرها لتجنب استهلاك الذاكرة.'));
- const choose=document.createElement('input');choose.type='file';choose.accept='image/*,.gif,.webp,.apng';choose.setAttribute('aria-label','اختيار صورة الخلفية');c.append(choose);
- choose.onchange=()=>{let file=choose.files?.[0];if(!file||file.size>22_000_000){alert('الصورة كبيرة جدًا. اختر صورة أصغر من 22 ميغابايت.');return}
- const r=new FileReader();r.onload=()=>{
- const data=String(r.result);
- if (/^data:image\/(?:gif|webp|apng|png)[;,]/i.test(data)) {
-  const bytes=atob(data.split(',')[1]||'');
-  const animated=/^GIF8/.test(bytes)||bytes.slice(0,12).includes('WEBP')&&bytes.includes('ANIM')||bytes.startsWith('\x89PNG')&&bytes.includes('acTL');
-  if(animated){
-   if(data.length>2_600_000){alert('اختر صورة متحركة أصغر من 1.9 ميغابايت.');return}
-   const preview = new Image();
-   preview.onload = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.min(360, preview.naturalWidth);
-    canvas.height = Math.max(1, Math.round(preview.naturalHeight * canvas.width / preview.naturalWidth));
-    canvas.getContext('2d').drawImage(preview, 0, 0, canvas.width, canvas.height);
-    try {
-     localStorage.setItem(photoKey + '.still', canvas.toDataURL('image/jpeg', 0.7));
-     localStorage.setItem(photoKey, data);
-     photo = data;
-     themeApply();
-    } catch { alert('تعذر حفظ الخلفية. جرّب صورة أصغر.') }
-   };
-   preview.onerror = () => alert('تعذر قراءة الخلفية.');
-   preview.src = data;
-   return;
-  }
+let wallpaperParts123=null, wallpaperMedia123=null, wallpaperPreview123=null;
+let wallpaperPreviewHandler123=null, wallpaperStatusHandler123=null;
+const wallpaperBridge123=()=>window.webkit?.messageHandlers?.soraWallpaper123;
+function setWallpaper123(entry){
+ if(wallpaperMedia123)URL.revokeObjectURL(wallpaperMedia123.url);
+ wallpaperMedia123=entry;
+ const old=el('soraWallpaperMedia123');
+ old?.remove();
+ if(entry){
+  const node=wallpaperElement123(entry);
+  node.id='soraWallpaperMedia123';node.setAttribute('aria-hidden','true');node.alt='';
+  document.body.prepend(node);
+  if(entry.video)syncWallpaperMotion123();
  }
- const img=new Image();img.onload=()=>{
- const max=1400,scale=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const can=document.createElement('canvas');can.width=Math.max(1,Math.round(img.naturalWidth*scale));can.height=Math.max(1,Math.round(img.naturalHeight*scale));can.getContext('2d').drawImage(img,0,0,can.width,can.height);
- let data=can.toDataURL('image/jpeg',.72);try{localStorage.setItem(photoKey,data);localStorage.removeItem(photoKey+'.still');photo=data;themeApply()}catch{alert('تعذر حفظ الصورة؛ جرّب صورة أصغر.')}};img.src=String(r.result)};r.readAsDataURL(file)};
- slider(c,'تعتيم الصورة',photoDark,0,85,n=>{photoDark=n;localStorage.setItem('sora.wallpaper.dim.v86',n);themeApply()});
- slider(c,'تمويه الصورة',photoBlur,0,30,n=>{photoBlur=n;localStorage.setItem('sora.wallpaper.blur.v86',n);themeApply()});
- const reset=txt('button','إزالة الخلفية');reset.onclick=()=>{photo='';localStorage.removeItem(photoKey);localStorage.removeItem(photoKey+'.still');themeApply();choose.value=''};c.append(reset);
+ root.classList.toggle('sora-native-wallpaper',!!entry);
+ root.style.setProperty('--sora-photo-opacity',entry||photo?'1':'0');
+}
+function wallpaperElement123(entry){
+ const node=document.createElement(entry.video?'video':'img');
+ if(entry.video){node.muted=true;node.loop=true;node.playsInline=true;node.preload='auto';node.disablePictureInPicture=true}
+ node.src=entry.url;
+ return node;
+}
+function syncWallpaperMotion123(){
+ const node=el('soraWallpaperMedia123');
+ if(!(node instanceof HTMLVideoElement))return;
+ if(document.hidden||reducedMotion()){node.pause();if(!document.hidden&&node.readyState>=1)node.currentTime=0}
+ else node.play().catch(()=>{});
+}
+document.addEventListener('visibilitychange',syncWallpaperMotion123);
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',syncWallpaperMotion123);
+window.soraWallpaperStatus123=text=>wallpaperStatusHandler123?.(text);
+window.soraWallpaperPart123=(id,mime,preview,first,last,chunk)=>{
+ if(first)wallpaperParts123={id,bytes:[]};
+ if(wallpaperParts123?.id!==id)return false;
+ const binary=atob(chunk),bytes=new Uint8Array(binary.length);
+ for(let i=0;i<bytes.length;i++)bytes[i]=binary.charCodeAt(i);
+ wallpaperParts123.bytes.push(bytes);
+ if(!last)return true;
+ const entry={url:URL.createObjectURL(new Blob(wallpaperParts123.bytes,{type:mime})),video:mime.startsWith('video/')};
+ wallpaperParts123=null;
+ if(!preview){setWallpaper123(entry);return true}
+ if(wallpaperPreview123)URL.revokeObjectURL(wallpaperPreview123.url);
+ wallpaperPreview123=entry;
+ if(wallpaperPreviewHandler123?.(entry)!==true){
+  URL.revokeObjectURL(entry.url);wallpaperPreview123=null;
+  wallpaperBridge123()?.postMessage('discard');
+ }
+ return true;
+};
+window.soraWallpaperSaved123=()=>{
+ if(!wallpaperPreview123)return;
+ const entry=wallpaperPreview123;wallpaperPreview123=null;
+ localStorage.removeItem(photoKey);localStorage.removeItem(photoKey+'.still');photo='';
+ setWallpaper123(entry);themeApply();
+ wallpaperPreviewHandler123?.(null);
+ wallpaperStatusHandler123?.('تم حفظ الخلفية');
+};
+function wallpaperSettings123(parent){
+ const c=boxCard(parent);
+ c.append(txt('h3','الخلفية الشخصية'));
+ const choose=txt('button','اختيار خلفية'),preview=txt('div','','sora-wallpaper-preview');
+ const notice=txt('p',''),actions=txt('div','','sora-wallpaper-actions');
+ notice.setAttribute('role','status');
+ const saveButton=txt('button','حفظ الخلفية'),cancel=txt('button','إلغاء');
+ actions.append(saveButton,cancel);actions.hidden=true;preview.hidden=true;
+ c.append(choose,preview,actions,notice);
+ wallpaperStatusHandler123=message=>{if(c.isConnected){notice.textContent=message;choose.disabled=false}};
+ wallpaperPreviewHandler123=entry=>{
+  if(!c.isConnected)return false;
+  preview.replaceChildren();preview.hidden=!entry;actions.hidden=!entry;
+  choose.disabled=false;saveButton.disabled=true;
+  if(!entry)return true;
+  const node=wallpaperElement123(entry);
+  preview.append(node);
+  notice.textContent='جارٍ تحميل المعاينة…';
+  const ready=()=>{
+   if(wallpaperPreview123!==entry)return;
+   notice.textContent=entry.video?'تحقّق من حركة الخلفية قبل حفظها':'عاين الخلفية قبل حفظها';
+   saveButton.disabled=false;
+  };
+  node.addEventListener(entry.video?'loadeddata':'load',ready,{once:true});
+  node.addEventListener('error',()=>{notice.textContent='تعذّر عرض هذا الملف. اختر ملفًا آخر.'},{once:true});
+  if(entry.video){
+   if(node.readyState>=2)ready();
+   node.play().catch(()=>{node.controls=true});
+  }else if(node.complete&&node.naturalWidth)ready();
+  return true;
+ };
+ choose.onclick=()=>{
+  if(wallpaperBridge123())wallpaperBridge123().postMessage('choose');
+  else notice.textContent='اختيار الخلفية متاح داخل تطبيق سورا على الآيفون.';
+ };
+ saveButton.onclick=()=>{
+  saveButton.disabled=true;
+  wallpaperBridge123()?.postMessage('commit');
+ };
+ cancel.onclick=()=>{
+  wallpaperBridge123()?.postMessage('discard');
+  if(wallpaperPreview123)URL.revokeObjectURL(wallpaperPreview123.url);
+  wallpaperPreview123=null;wallpaperPreviewHandler123(null);notice.textContent='';
+ };
+ slider(c,'التعتيم',photoDark,0,85,n=>{photoDark=n;localStorage.setItem('sora.wallpaper.dim.v86',n);themeApply()});
+ slider(c,'التمويه',photoBlur,0,30,n=>{photoBlur=n;localStorage.setItem('sora.wallpaper.blur.v86',n);themeApply()});
+ const reset=txt('button','إزالة الخلفية');
+ reset.onclick=()=>{
+  cancel.click();wallpaperBridge123()?.postMessage('reset');
+  localStorage.removeItem(photoKey);localStorage.removeItem(photoKey+'.still');photo='';
+  setWallpaper123(null);themeApply();
+ };
+ c.append(reset);
+}
+function themeSettings(parent){
+ const grid=txt('div','','sora-themes');parent.append(grid);
+ const visible=new Set([0,1,2,3,themeIndex]);
+ for(const i of visible){
+  const t=themes[i],button=txt('button',t[0],'sora-theme');button.type='button';
+  button.setAttribute('aria-pressed',String(themeIndex===i));
+  button.style.background=`linear-gradient(145deg,${t[2]},${t[3]})`;
+  button.onclick=()=>{
+   themeIndex=i;localStorage.setItem(themeKey,i);themeApply();applyGlobalGlass99(true);
+   for(const item of grid.children)item.setAttribute('aria-pressed',String(item===button));
+   haptic();
+  };
+  grid.append(button);
+ }
+ const glassCard=boxCard(parent);
+ slider(glassCard,'شفافية الزجاج',chromeGlass99,0,100,n=>{chromeGlass99=n;save(chromeGlassKey99,n);applyGlobalGlass99(true)});
+ wallpaperSettings123(parent);
 }
 function slider(parent,name,value,min,max,onChange){let label=txt('label',name+' · '+value);parent.append(label);let input=document.createElement('input');input.type='range';input.min=min;input.max=max;input.value=value;input.oninput=()=>{label.textContent=name+' · '+input.value;onChange(Number(input.value))};parent.append(input);return input}
 function networkSettings(parent){for(const [label,render] of [['فحص البروكسيات',proxyAuditControls],['تحديث قوائم البروكسي',feeds94]]){try{render(parent)}catch(error){console.error('SORA network panel failed:',label,error);const fallback=boxCard(parent);fallback.append(txt('h3',label),txt('p','تعذر تحميل أدوات هذا القسم. بقية خيارات الشبكة متاحة.'));const retry=txt('button','إعادة المحاولة');retry.onclick=()=>settingsPage('network');fallback.append(retry)}}const c=boxCard(parent);c.append(txt('h3','استعادة الاتصال تلقائيًا'),txt('p','يتصل SORA مباشرة أولًا؛ عند تعذر فتح الموقع يختبر خوادم SOCKS5 وHTTP CONNECT متعددة، ثم يحفظ آخر خادم نجح مع الموقع ويبدله عند تعطل الاتصال. لا يلزم VPN مستقل.'));
@@ -556,6 +644,17 @@ function shieldSettings(parent){
    last?'آخر تحديث: '+new Date(last*1000).toLocaleDateString('ar-SA'):'';
  };
  message('refreshStatus');
+ const sources=boxCard(parent),additional=txt('button','تفعيل قواعد AdGuard'),sourceStatus=txt('p','');
+ sources.append(txt('h3','مصادر الحجب'),txt('p','HaGeZi · النوافذ المنبثقة'),additional,sourceStatus);
+ let enabled=false;
+ additional.onclick=()=>message(enabled?'disableExtra':'enableExtra');
+ window.soraAdExtra123=(active,busy,last,note)=>{
+  if(!sources.isConnected)return;
+  enabled=active;additional.disabled=busy;
+  additional.textContent=active?'إيقاف قواعد AdGuard':'تفعيل قواعد AdGuard';
+  sourceStatus.textContent=note||(busy?'جارٍ تحديث AdGuard…':active&&last?'آخر تحديث لـ AdGuard '+new Date(last*1000).toLocaleDateString('ar-SA'):'');
+ };
+ message('extraStatus');
  const extra=boxCard(parent),toggle=txt('button','');const show=()=>toggle.textContent='تحديث حماية النوافذ · '+(studio.popup94?'مفعّل':'متوقف');show();
  extra.append(txt('h3','HaGeZi Pop-Up Ads'),txt('p','اختياري. تحاول الصفحة تنزيل قائمة النوافذ المنبثقة من GitHub بعد الفتح، مع إعادة استخدام النسخة المؤقتة خلال اليوم إن توفرت. تُطبق على النوافذ الخارجية فقط. قد تمنع بعض المواقع تحميلها.'),toggle);
  toggle.onclick=()=>{studio.popup94=!studio.popup94;studioDraft.popup94=studio.popup94;try{localStorage.setItem('sora.popup94',studio.popup94?'1':'0');localStorage.setItem(studioKey,JSON.stringify(studio));window.webkit?.messageHandlers?.soraPreferences?.postMessage(JSON.stringify(studio));show()}catch{alert('تعذّر حفظ إعداد الحماية')}};
@@ -730,10 +829,9 @@ function studioSettings(parent){
   speed:['0.5×','0.75×','1×','1.25×','1.5×','1.75×','2×'],
   quality:['تلقائي','1080p','720p'],
   captions:['بدون ترجمة','العربية','ملفات الترجمة والمزامنة'],
-  mode:['مشغّل سورا','مشغّل الموقع','مشغّل الآيفون']
  };
- const choices={speed:'1×',quality:'تلقائي',captions:'العربية',mode:'مشغّل سورا'};
- const optionTitles={speed:'سرعة التشغيل',quality:'جودة الفيديو',captions:'الترجمة',mode:'اختيار المشغّل'};
+ const choices={speed:'1×',quality:'تلقائي',captions:'العربية'};
+ const optionTitles={speed:'سرعة التشغيل',quality:'جودة الفيديو',captions:'الترجمة'};
  function menuItems(onlyCaptions=false){
   const children=key=>demos[key].map(title=>({
    title,selected:choices[key]===title,action:()=>{
@@ -744,10 +842,8 @@ function studioSettings(parent){
   }));
   return onlyCaptions?children('captions'):[
    {title:optionTitles.speed,icon:'speedometer',children:children('speed')},
-   {title:optionTitles.quality,icon:'rectangle.on.rectangle',children:children('quality')},
-   {title:optionTitles.captions,icon:'captions.bubble',children:children('captions')},
-   {title:muted?'تشغيل الصوت':'كتم الصوت',icon:muted?'speaker.wave.2':'speaker.slash',action:()=>{muted=!muted;menuPath=[];draw()}},
-   {title:optionTitles.mode,icon:'play.rectangle',children:children('mode')}
+   {title:optionTitles.quality,icon:'rectangle.on.rectangle',children:children('quality')}
+
   ];
  }
  function showMenu(anchor,onlyCaptions=false){
@@ -767,7 +863,12 @@ function studioSettings(parent){
     node.style.top=Math.max(node.offsetHeight/2+4,Math.min(h-node.offsetHeight/2-4,h*item.y/100))+'px';
    }else{
     Object.assign(node.style,ui.geometry(item,w,h));
-    if(item.id==='subtitle')node.firstChild.style.fontSize=ui.captionSize(item,h)+'px';
+    if(studioMode==='fullPortrait'){
+     const pictureHeight=Math.min(h,w*9/16),top=(h-pictureHeight)/2;
+     if(['back','play','forward'].includes(item.id)&&item.y===43)node.style.top=(top+pictureHeight*.43)+'px';
+     if(item.id==='subtitle')node.style.top=(top+pictureHeight*item.y/100)+'px';
+    }
+    if(item.id==='subtitle')node.firstChild.style.fontSize=ui.captionSize(item,Math.min(h,w*9/16))+'px';
    }
   }
  }
@@ -869,7 +970,7 @@ function studioSettings(parent){
   selection.selectedIndex=-1;
   if(studioSelected)selection.value=studioSelected;
   const empty=txt('option','إضافة أداة');empty.value='';add.replaceChildren(empty);
-  for(const id of Object.keys(ui.controlLabels).filter(id=>!studioItems().some(item=>item.id===id))){
+  for(const id of defaultStudio().modes[studioMode].map(item=>item.id).filter(id=>!studioItems().some(item=>item.id===id))){
    const option=txt('option',ui.controlLabels[id]);option.value=id;add.append(option);
   }
   add.hidden=add.options.length===1;
@@ -927,6 +1028,7 @@ function init(){applyPageZoom();settingsBackGesture121();
  let requested='home';try{requested=read(tabKey,'home')}catch{};if(requested==='history')requested='recent';if(requested==='all')requested='home';
  setTab86(requested,false);renderEpisodes();applyGlobalGlass99(true);
  if(localStorage.getItem('sora.reducedMotion.v86')==='1')document.documentElement.classList.add('sora-reduce-motion');
+ wallpaperBridge123()?.postMessage('load');
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
@@ -984,7 +1086,10 @@ function info94(doc,url,html){
  if(!q||!q.name||f.method!=='get'||f.querySelector('input[type=password]'))continue;
  try{const u=new URL(f.getAttribute('action')||url,url);if(u.origin!==new URL(url).origin||u.username||u.password)continue;
  search={action:u.href,key:q.name,fields:Array.from(f.querySelectorAll('input[type=hidden][name]')).filter(i=>!i.disabled&&!/token|nonce|secret|session|csrf|key/i.test(i.name)).slice(0,12).map(i=>[i.name,i.value])};break}catch{}}
- meta94[url]={name,ar,icon,cover,search,arabicScanVersion:1,time:Date.now()};return meta94[url]
+ const previous=meta94[url]||{};
+ meta94[url]={...previous,name:name||previous.name||'',ar,icon:icon||previous.icon||'',
+  cover:cover||previous.cover||'',search:search||previous.search||null,arabicScanVersion:1,time:Date.now()};
+ return meta94[url]
 }
 async function pool94(list,n,job){let i=0;await Promise.all(Array.from({length:Math.min(n,list.length)},async()=>{while(i<list.length){const k=i++;await job(list[k],k)}}))}
 async function refresh94(urls){
@@ -1337,20 +1442,21 @@ window.soraProxyAuditUpdate=(state,total,checked,live,quarantined)=>{
 function proxyAuditControls(parent){
  const make=(tag,value)=>node(tag,'',value);
  const card=node('div','sora-settings-card');
- const start=make('button','فحص البروكسيات'),cancel=make('button','إيقاف');
+ const start=make('button','فحص سريع'),full=make('button','فحص كامل'),cancel=make('button','إيقاف');
  const status=make('p',''), counts=make('p','');
  status.setAttribute('role','status');
  function post(action){
   try{window.webkit.messageHandlers.soraProxyAudit.postMessage({action})}
   catch{status.textContent='فحص البروكسيات متاح في تطبيق الآيفون'}
  }
- start.onclick=()=>post('start');
+ start.onclick=()=>post('quick');
+ full.onclick=()=>post('start');
  cancel.onclick=()=>post('cancel');
  function render(){
   if(!card.isConnected){document.removeEventListener('sora-audit-state',render);return}
   const {state,total,checked,live,quarantined}=auditStatus;
   const busy=state==='loading'||state==='running';
-  start.disabled=busy;
+  start.disabled=full.disabled=busy;
   cancel.hidden=!busy;
   status.textContent=({
    idle:'',loading:'جارٍ تحديث القوائم…',running:'جارٍ الفحص… '+checked+' / '+total,
@@ -1358,9 +1464,9 @@ function proxyAuditControls(parent){
    paused:'توقّف في الخلفية. اضغط «فحص البروكسيات» للمتابعة.',
    unsupported:'الفحص يحتاج iOS 17 أو أحدث'
   })[state]||'';
-  counts.textContent=state==='finished'?'استجاب '+live+' من '+total+' · مستبعد '+quarantined:'';
+  counts.textContent=busy||state==='finished'?'استجاب '+live+' من '+total+' · مستبعد '+quarantined:'';
  }
- card.append(make('h3','فحص البروكسيات'),start,cancel,status,counts);parent.append(card);
+ card.append(make('h3','فحص البروكسيات'),start,full,cancel,status,counts);parent.append(card);
  document.addEventListener('sora-audit-state',render);render();post('status');
  const manual=make('details',''),summary=make('summary','بروكسياتي'),list=make('div','');
  const address=make('input','');address.placeholder='socks5://203.0.113.1:1080';address.dir='ltr';
