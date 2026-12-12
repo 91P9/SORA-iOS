@@ -103,7 +103,12 @@ window.soraEpisodeImage=(url,image,type,source)=>{
  const fi=favoriteEpisodes.findIndex(e=>e.url===url);if(fi>=0){favoriteEpisodes[fi].image=image;if(type==='frame')favoriteEpisodes[fi].coverType='frame';persistFavoriteEpisodes();renderFavoriteEpisodes()}
 };
 window.soraRecordProgress = (url, position, duration) => {
- const item = episodes.find(episode => episode.url === url);
+ if(!safeURL(url)||!Number.isFinite(position)||position<1||!Number.isFinite(duration)||duration<=0)return;
+ let item = episodes.find(episode => episode.url === url);
+ if(!item){
+  window.soraRecordEpisode({url});
+  item=episodes.find(episode=>episode.url===url);
+ }
  if (!item || !Number.isFinite(position) || !Number.isFinite(duration) || duration <= 0) return;
  item.position = Math.max(0, Math.min(position, duration));
  item.duration = duration;
@@ -150,7 +155,7 @@ function makeEpisodeThumb(button,episode){
 
 function resumeEpisode(episode) {
  const bridge = window.webkit?.messageHandlers?.soraOpen;
- if (bridge && episode.position>2 && episode.duration>0) {
+ if (bridge && episode.position>=1 && episode.duration>0) {
   rememberPosition();
   try{sessionStorage.setItem('sora.returnY.v102',String(scrollY))}catch{}
   recordRecent(episode.url);
@@ -252,7 +257,7 @@ function attachResumePan114(card,move,previewArt){
 function renderResume() {
  const section = el('soraResume');
  if (!section) return;
- const list = episodes.filter(item=>item.position>2 && item.duration>0).slice(0,6);
+ const list = episodes.filter(item=>item.position>=1 && item.duration>0).slice(0,6);
  section.hidden = !list.length;
  if (!list.length) { section.replaceChildren(); resumeSelected=''; return }
  const current = Math.max(0,list.findIndex(item=>item.url===resumeSelected));
@@ -260,7 +265,7 @@ function renderResume() {
  resumeSelected = episode.url;
  const series=list.map(item=>item.url).join('\u001f');
  if (section.firstElementChild?.dataset.url===episode.url && section.dataset.series===series) {
-  section.querySelector('progress').value=episode.position;
+  section.querySelector('progress').max=episode.duration;section.querySelector('progress').value=episode.position;
   section.querySelector('.sora-resume-meta').textContent=remainingTime(episode);
   section.querySelector('.sora-resume-play').textContent=episode.duration-episode.position<=8?'↻  إعادة':'▶  أكمل';
   const photo=section.querySelector('.sora-resume-image');
