@@ -61,7 +61,7 @@ window.soraPlayerUI112 = (() => {
   ['more',76,74,34,34],['expand',92,74,34,34],['mute',91,10,34,34],['pip',73,10,34,34],['airplay',58,10,34,34]
  ];
  const builtInItems=[
-  ['panel',50,50,216,88],['back',28,43,44,44],['play',50,43,56,56],['forward',72,43,44,44],
+  ['panel',50,50,216,88],['back',26,43,42,42],['play',50,43,50,50],['forward',74,43,42,42],
   ['subtitle',50,70,220,18],['seek',50,84,360,14],['elapsed',11,94,54,17],['remaining',89,94,54,17],
   ['cc',9,69,40,34],['more',89,69,40,34],['expand',75,69,40,34],
   ['mute',91,13,40,34],['pip',63,13,40,34],['airplay',77,13,40,34]
@@ -72,7 +72,7 @@ window.soraPlayerUI112 = (() => {
   more:'خيارات المشغّل',expand:'ملء الشاشة',mute:'الصوت',pip:'صورة داخل صورة',airplay:'AirPlay',lock:'تثبيت سرعة 2×',panel:'موضع القائمة'
  };
  const required=new Set(['back','play','forward','subtitle','seek','cc','more','mute']);
- const fullPortraitY={mute:9,airplay:9,pip:9,cc:87,more:87,seek:79,elapsed:83,remaining:83};
+ const fullPortraitY={mute:11,airplay:11,pip:11,cc:77,more:77,seek:85,elapsed:89,remaining:89};
  const fromRow=([id,x,y,w,h],mode)=>({id,x,y:mode==='fullPortrait'?(fullPortraitY[id]??y):y,w,h});
  function defaultLayout(){
   return {layoutVersion:123,glass:58,modes:Object.fromEntries(layoutModes.map(mode=>[mode,builtInItems.filter(([id])=>id!=='expand'||!mode.startsWith('full')).map(item=>fromRow(item,mode))]))};
@@ -115,7 +115,7 @@ window.soraPlayerUI112 = (() => {
   const css=document.createElement('style');
   css.textContent=`
    .sora-video-shade{position:absolute;inset:0;pointer-events:none;
-    background:linear-gradient(180deg,#080a10ac,transparent 29%,transparent 54%,#080a10d9);z-index:0}
+    background:linear-gradient(180deg,#050712ce,transparent 33%,transparent 50%,#050712ed);z-index:0}
    [data-sora-control]{color:#fff;font:600 12px system-ui;box-sizing:border-box;}
    [data-sora-control][data-sora-button]:not([hidden]){
     display:grid;place-items:center;border-radius:100px;border:1px solid #ffffff59;
@@ -123,11 +123,15 @@ window.soraPlayerUI112 = (() => {
     -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
     color:#fff;touch-action:manipulation;padding:0;transition:background-color .15s,border-color .15s;
    }
+   [data-sora-control][data-sora-button]:is([data-sora-control="back"],[data-sora-control="forward"]){
+    background:transparent;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+    filter:drop-shadow(0 1px 3px #000);
+   }
    [data-sora-control][data-sora-button]:is(:active,[aria-pressed="true"]){background:#334763e0;border-color:#f0f6ffb0}
    [data-sora-control][data-sora-button] svg{display:block;height:70%;width:70%;max-height:36px;max-width:36px;pointer-events:none}
    [data-sora-control="play"] svg{max-width:30px!important;max-height:30px!important}
    [data-sora-control]:is([data-sora-control="elapsed"],[data-sora-control="remaining"]){
-    background:#090b12b8;border-radius:4px;display:grid;place-items:center;
+    background:transparent;text-shadow:0 1px 3px #000;border-radius:4px;display:grid;place-items:center;
     font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap;direction:ltr
    }
    [data-sora-control="subtitle"]{display:grid;place-items:end center;line-height:1.22;text-align:center}
@@ -171,7 +175,7 @@ window.soraPlayerUI112 = (() => {
   const cap=(value,low,high)=>Math.max(low,Math.min(high,value));
   const seek=item.id==='seek';
   const transport=['back','play','forward'].includes(item.id);
-  const maxHeight=height*(item.id==='play' ? .28 : transport ? .23 : .19);
+  const maxHeight=height*(item.id==='play' ? .25 : transport ? .22 : .18);
   const h=cap(Number(item.h)||36,6,Math.max(6,Math.min(100,maxHeight)));
   const w=cap(Number(item.w)||36,10,Math.max(10,seek?width*.86:Math.min(360,width*.95,transport?h*1.3:360)));
   return {width:w+'px',height:h+'px',
