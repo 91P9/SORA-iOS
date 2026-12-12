@@ -88,7 +88,22 @@ jobs:
               await tap('#saveBtn');
               await tap('#personal .managed-row .site');
               assert.equal(await page.evaluate(()=>window.openedSite),'https://example.org/');
-              await tab('search');
+              await page.waitForSelector('.sora-last-opened');
+              await page.evaluate(()=>window.soraOpenSite112({url:'https://example.org/',name:'Moonrise'}));
+              await page.waitForSelector('#soraSiteView');
+              const touch=await page.context().newCDPSession(page);
+              async function drag(x1,x2,y) {
+                for(const [type,x] of [['touchStart',x1],['touchMove',(x1+x2)/2],['touchMove',x2],['touchEnd',x2]]){
+                  await touch.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+                }
+                await page.waitForTimeout(320);
+              }
+              await drag(388,160,150);
+              assert.equal(await page.isVisible('#soraSiteView'),false);
+              const homeBounds=await page.locator('[data-tab="home"]').boundingBox();
+              const searchBounds=await page.locator('[data-tab="search"]').boundingBox();
+              await drag(homeBounds.x+30,searchBounds.x+30,homeBounds.y+26);
+              assert.equal(await page.getAttribute('body','data-page'),'search');
               await page.fill('#search94 input','Moonrise');
               await tap('#search94 button');
               await tab('recent');
@@ -105,6 +120,11 @@ jobs:
               });
               await page.reload();
               await page.waitForSelector('.sora-resume-play');
+              await page.locator('.sora-resume-button').scrollIntoViewIfNeeded();
+              const bounds=await page.locator('.sora-resume-button').boundingBox();
+              await drag(285,95,bounds.y+35);
+              assert.match(await page.getAttribute('.sora-resume-button','data-url'),/episode\/1$/);
+              await drag(95,285,bounds.y+35);
               await tap('.sora-resume-play');
               assert.deepEqual(await page.evaluate(()=>window.openedSite),{url:'https://example.org/episode/2',position:'80'});
               await tab('settings');
@@ -116,6 +136,7 @@ jobs:
                 if(title==='الاتصال والبروكسي'){
                   await tap('.help12');
                   await page.waitForSelector('#settingHint12');
+                  await page.waitForTimeout(220);
                   await shot('help');
                   await page.keyboard.press('Escape');
                 }
@@ -149,6 +170,33 @@ jobs:
                 }else await tap('.sora-section-header button');
               }
               assert.deepEqual(errors,[]);
+              const player=await browser.newPage({viewport:{width:393,height:852},hasTouch:true,isMobile:true});
+              player.setDefaultTimeout(5000);
+              await player.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width"><video muted playsinline style="width:100%;aspect-ratio:16/9"></video>'}));
+              await player.goto('https://example.org/episode/2');
+              await player.addScriptTag({path:'browser.js'});
+              await player.evaluate(async()=>{
+                const canvas=document.createElement('canvas');
+                canvas.width=640;canvas.height=360;
+                const ctx=canvas.getContext('2d');
+                const video=document.querySelector('video');
+                video.srcObject=canvas.captureStream(15);
+                setInterval(()=>{
+                  ctx.fillStyle='#263950';
+                  ctx.fillRect(0,0,640,360);
+                  ctx.fillStyle='#eee';
+                  ctx.fillRect(Math.floor(performance.now()/20)%640,0,3,360);
+                },60);
+                await video.play();
+                window.soraUseCustom90();
+              });
+              await player.waitForSelector('#sora55-player [data-sora-control="play"]');
+              await player.screenshot({path:process.env.RUNNER_TEMP+'/views/player.png'});
+              await player.locator('#sora55-player [data-sora-control="play"]').tap();
+              await player.waitForFunction(()=>document.querySelector('video').paused);
+              await player.evaluate(()=>window.soraUseOriginal90());
+              await player.waitForSelector('#sora55-player',{state:'hidden'});
+              console.log('Player overlay, playback and handoff verified');
             } finally {await browser.close()}
           })();
           JS
