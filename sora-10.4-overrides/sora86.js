@@ -224,7 +224,10 @@ function attachResumePan114(card,move,previewArt){
   card.style.setProperty('--sora-hero-reveal',preview.complete&&preview.naturalWidth?String(reveal):'0');
  });
  card.addEventListener('pointercancel',clear);
- card.addEventListener('lostpointercapture',clear);
+ // A touched child loses its implicit capture when the card takes over.
+ card.addEventListener('lostpointercapture',event=>{
+  if(event.target===card&&event.pointerId===drag?.id)clear();
+ });
  card.addEventListener('pointerup',event=>{
   if(!drag||event.pointerId!==drag.id)return;
   const x=event.clientX-drag.x;
