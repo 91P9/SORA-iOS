@@ -2737,9 +2737,15 @@ final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
             context.draw(source, in: CGRect(x: 0, y: 0, width: 16, height: 16)); return true
         }
         guard rendered else { return false }
-        let levels = stride(from: 0, to: pixels.count, by: 4).map {
-            (Int(pixels[$0]) * 3 + Int(pixels[$0+1]) * 6 + Int(pixels[$0+2])) / 10
-        }.sorted()
+        var levels: [Int] = []
+        levels.reserveCapacity(256)
+        for offset in stride(from: 0, to: pixels.count, by: 4) {
+            let red = Int(pixels[offset])
+            let green = Int(pixels[offset + 1])
+            let blue = Int(pixels[offset + 2])
+            levels.append((red * 3 + green * 6 + blue) / 10)
+        }
+        levels.sort()
         // A few bright letters on an otherwise empty page do not make a cover.
         return levels[224] - levels[32] > 24 && levels[187] > 37
     }
