@@ -33,6 +33,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var dockFeedback = UISelectionFeedbackGenerator()
     private var searchTasks: [String: Task<Void, Never>] = [:]
     private var backgroundWork: [String: UIBackgroundTaskIdentifier] = [:]
+    private var interruptedAuditAction: String?
     private var proxyAuditSnapshot = ("idle", 0, 0, 0, 0)
     private var adRefreshState = "idle"
     private var adRefreshUserInitiated = false
@@ -261,12 +262,15 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         guard let request = body as? [String: String], let action = request["action"] else { return }
         switch action {
         case "cancel":
+            interruptedAuditAction = nil
             automaticConnection.cancelProxyAudit()
             publishProxyAudit("cancelled", total: 0, checked: 0, live: 0, quarantined: 0)
         case "start", "quick":
+            interruptedAuditAction = nil
             keepWorking("proxies") { [weak self] in
                 guard let self else { return }
                 self.automaticConnection.cancelProxyAudit()
+                self.interruptedAuditAction = action
                 let (_,total,checked,live,quarantined) = self.proxyAuditSnapshot
                 self.publishProxyAudit("paused", total: total, checked: checked, live: live, quarantined: quarantined)
             }
@@ -895,6 +899,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         automaticConnection.refreshFeedsIfNeeded()
         installBaselineShield()
         refreshRemoteAdShieldIfNeeded()
+        if UIApplication.shared.applicationState == .active, let action = interruptedAuditAction {
+            handleProxyAudit(["action": action])
+        }
         home?.evaluateJavaScript("window.soraResumeSearch112?.()")
     }
     deinit {
