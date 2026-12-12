@@ -13,6 +13,10 @@ jobs:
       - name: Prepare source
         run: |
           unzip -o SORA-iOS-Xcode-Project-10.3.zip
+          icons=SORA-iOS-Xcode-Project/SORAPlayer/Resources
+          for entry in "60@2x:120" "60@3x:180" "76:76" "76@2x:152"; do
+            sips -z "${entry##*:}" "${entry##*:}" design/Sora.png --out "$icons/AppIcon${entry%:*}.png"
+          done
           cp sora-10.4-overrides/sora86.js SORA-iOS-Xcode-Project/SORAPlayer/Resources/
           cp sora-10.6-overrides/index.html SORA-iOS-Xcode-Project/SORAPlayer/Resources/
           cp sora-10.7-overrides/sora86.css SORA-iOS-Xcode-Project/SORAPlayer/Resources/
@@ -135,6 +139,16 @@ jobs:
               await page.waitForTimeout(400);
               await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
               await shot('resume');
+              await tab('recent');
+              await tap('.library14 button:nth-child(2)');
+              assert.equal(await page.locator('#historyGrid .sora-recent-card:visible').count(),2);
+              await shot('library');
+              await tab('search');
+              await page.fill('#search94 input','Moonrise');
+              assert.ok(await page.locator('.matches14 button').count()>=2);
+              await shot('search');
+              await tab('home');
+              await page.waitForTimeout(300);
               await page.locator('.sora-resume-button').scrollIntoViewIfNeeded();
               const bounds=await page.locator('.sora-resume-button').boundingBox();
               await drag(285,95,bounds.y+35);

@@ -10,9 +10,9 @@ const themes=[
  ['Royal','#b994e5','#5a3e85','#170e25'],['Emerald','#8bd4a3','#2b6c4f','#091c13'],
  ['Bordeaux','#d88c9a','#812f47','#1f0b14'],['Glacier','#b4e4f5','#5e8199','#0c1c29'],
  ['Sunset','#f2bc85','#b25c64','#22101b'],['ضباب هادئ','#aebbd0','#465269','#141a24'],
- ['نعناع هادئ','#b0cdbb','#465d50','#131b17'],['لافندر ناعم','#c2b6d7','#544967','#19151e']
+ ['نعناع هادئ','#b0cdbb','#465d50','#131b17'],['لافندر ناعم','#c2b6d7','#544967','#19151e'],['شفق','#a2eaff','#5168ac','#090e20']
 ];
-let themeIndex=Math.max(0,Math.min(themes.length-1,Number(localStorage.getItem(themeKey)||0)||0));
+let themeIndex=Math.max(0,Math.min(themes.length-1,Number(localStorage.getItem(themeKey)??12)||0));
 let photo=localStorage.getItem(photoKey)||'';
 let photoDark=Math.max(0,Math.min(85,Number(localStorage.getItem('sora.wallpaper.dim.v86')||35)));
 let photoBlur=Math.max(0,Math.min(30,Number(localStorage.getItem('sora.wallpaper.blur.v86')||0)));
@@ -307,7 +307,7 @@ function renderResume() {
  if(resumeDirection&&!reducedMotion())card.dataset.direction=String(resumeDirection);
  resumeDirection=0;
  const info=txt('div','','sora-resume-labels');
- info.append(txt('small','أكمل المشاهدة'),txt('strong',episodeTitle121(episode.title,episode.url)),
+ info.append(txt('small','أكمل المشاهدة  ·  '+episode.host),txt('strong',episodeTitle121(episode.title,episode.url)),
   txt('span',remainingTime(episode),'sora-resume-meta'));
  const progress=document.createElement('progress');
  progress.max=episode.duration;progress.value=episode.position;
@@ -364,7 +364,9 @@ function renderEpisodes(){renderResume();const grid=el('historyGrid');if(!grid)r
  for(const a of episodes){const card=document.createElement('div');card.className='sora-recent-card';
  const cover=document.createElement('button');cover.className='sora-recent-cover';cover.type='button';cover.setAttribute('aria-label','افتح '+a.title);cover.onclick=()=>resumeEpisode(a);
  makeEpisodeThumb(cover,a);
- const badge=txt('span','متابعة ›','sora-recent-ep');cover.append(badge);
+ const phase=a.position>=1&&a.duration>0?(a.duration-a.position<=8?'done':'watching'):'visited';
+ card.dataset.phase=phase;
+ const badge=txt('span',phase==='done'?'تمت المشاهدة':phase==='watching'?'باقي '+Math.ceil((a.duration-a.position)/60).toLocaleString('ar-SA')+' د':'فتح ›','sora-recent-ep');cover.append(badge);
  const info=document.createElement('div');info.className='sora-recent-details';info.append(txt('b',episodeTitle121(a.title,a.url)),txt('small',a.host));
  const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;align-items:center';
  const star=txt('button',favoriteEpisodes.some(e=>e.url===a.url)?'♥':'♡','sora-recent-action');star.setAttribute('aria-label','حفظ الحلقة في المفضلة');
@@ -428,6 +430,7 @@ function setTab86(tab,scroll=true){
  for(const n of [header,headline,sub])if(n)n.hidden=value!=='home';
  navIndex=mainTabs115.indexOf(value);setNavPosition(navIndex);
  if(value==='home')scheduleResumeFade114();
+ if(value==='search')window.dispatchEvent(new Event('sora-search14'));
  if(before===value)return;
  if(scroll)window.scrollTo({top:tabScroll115.get(value)||0,behavior:'instant'});
  if(!reducedMotion())views[value].animate([{opacity:.78,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:200,easing:'cubic-bezier(.2,.75,.25,1)'});
@@ -512,7 +515,7 @@ function navGesture() {
  for(const button of buttons)button.onclick=()=>{if(Date.now()>=suppressUntil)setTab86(button.dataset.tab)};
 }
 const settingPaths={layout:'M4 5h7v6H4z M13 5h7v6h-7z M4 13h16v6H4z',themes:'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1 M7.5 10h.01 M11 7h.01 M15 8h.01 M17 11h.01',studio:'M4 5h16v14H4z M10 9l5 3-5 3z',network:'M3 9a14 14 0 0 1 18 0 M6 12a9 9 0 0 1 12 0 M9 15a5 5 0 0 1 6 0 M12 18h.01',shield:'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z M9 12l2 2 4-4',manage:'M4 6h16 M4 12h16 M4 18h16 M8 4v4 M15 10v4 M10 16v4',performance:'M12 3v9l5 3 M21 12a9 9 0 1 1-9-9',backup:'M4 12a8 8 0 1 0 2-5 M4 4v5h5 M12 8v5l3 2'};
-function addRow(container,icon,title,subtitle,page){const button=document.createElement('button');button.type='button';const symbol=txt('span','','sora-setting-icon'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS('http://www.w3.org/2000/svg','path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',settingPaths[page]||settingPaths.layout);svg.append(path);symbol.append(svg);const labels=document.createElement('span');labels.className='sora-setting-text';labels.append(txt('strong',title));button.dataset.find=[title,subtitle,({
+function addRow(container,icon,title,subtitle,page){const button=document.createElement('button');button.type='button';const symbol=txt('span','','sora-setting-icon'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS('http://www.w3.org/2000/svg','path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',settingPaths[page]||settingPaths.layout);svg.append(path);symbol.append(svg);symbol.dataset.kind=page;const labels=document.createElement('span');labels.className='sora-setting-text';labels.append(txt('strong',title));button.dataset.find=[title,subtitle,({
  themes:'تمويه تعتيم زجاج شفافية خلفية متحركة GIF ثيمات ألوان',
  network:'بروكسي فحص اتصال خوادم تحديث SOCKS5 HTTP',
  manage:'إخفاء ترتيب قوائم تصنيف تعديل نقل',
@@ -926,11 +929,13 @@ function wallpaperSettings123(parent){
 }
 function themeSettings(parent){
  const grid=txt('div','','sora-themes');parent.append(grid);
+ grid.setAttribute('aria-label','ألوان سورا');
  const visible=new Set([themeIndex,...themes.map((_,i)=>i)]);
  for(const i of visible){
   const t=themes[i],button=txt('button',t[0],'sora-theme');button.type='button';
   button.setAttribute('aria-pressed',String(themeIndex===i));
   button.style.background=`linear-gradient(145deg,${t[2]},${t[3]})`;
+  button.style.setProperty('--swatch14',t[1]);
   button.onclick=()=>{
    themeIndex=i;localStorage.setItem(themeKey,i);themeApply();applyGlobalGlass99(true);
    for(const item of grid.children)item.setAttribute('aria-pressed',String(item===button));
@@ -1407,7 +1412,93 @@ function applyPageZoom() {
   'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
  window.webkit?.messageHandlers?.soraZoom?.postMessage({allowed});
 }
-function init(){applyPageZoom();settingsBackGesture121();
+// One local index for the library and search. No query is sent until submit.
+function mountDiscovery14(){
+ const rail=txt('nav','','rail14');
+ rail.setAttribute('aria-label','أقسام المواقع');
+ const tools=document.querySelector('.catalog-tools12');
+ tools.before(rail);
+ let signature='';
+ function catalog(){
+  const groups=getBuckets().filter(b=>el(b.id));
+  const key=JSON.stringify(groups.map(b=>[b.id,b.label,b.items.length]));
+  if(key===signature)return;
+  signature=key;rail.replaceChildren();
+  const jump=el('soraJump');
+  jump.length=1;jump.tabIndex=-1;
+  for(const b of groups){
+   jump.add(new Option(b.label,b.id));
+   const target=el(b.id),head=target.previousElementSibling;
+   head.classList.toggle('unused14',b.id==='personal'&&!b.items.length);
+   target.classList.toggle('unused14',b.id==='personal'&&!b.items.length);
+   if(!b.items.length)continue;
+   const pill=txt('button',b.label);
+   pill.type='button';
+   pill.onclick=()=>{
+    jump.value=b.id;jump.dispatchEvent(new Event('change'));
+    jump.selectedIndex=0;
+   };
+   rail.append(pill);
+  }
+ }
+ catalog();
+ window.addEventListener('sora-catalog14',catalog);
+ const form=el('search94'),field=form.querySelector('input');
+ const local=txt('section','','matches14');
+ local.setAttribute('aria-label','نتائج من جهازك');form.after(local);
+ function find(){
+  const words=searchWords(field.value);
+  const matches=s=>{const t=searchWords(s).join(' ');return words.every(w=>t.includes(w))};
+  local.replaceChildren();
+  const seen=new Set();
+  function group(heading,entries,site){
+   const row=txt('div','','rail14');
+   for(const item of entries){
+    if(seen.has(item.url)||!safeURL(item.url))continue;
+    const title=site?item.name:episodeTitle121(item.title,item.url);
+    if(words.length&&!matches(title+' '+(item.host||'')))continue;
+    seen.add(item.url);
+    const chip=txt('button','');chip.type='button';
+    if(site)chip.append(iconFor(title,item.url));
+    else makeEpisodeThumb(chip,item);
+    chip.append(txt('span',title));
+    chip.onclick=()=>site?openInside(item.url):resumeEpisode(item);
+    row.append(chip);
+    if(row.children.length>=12)break;
+   }
+   if(row.childElementCount)local.append(txt('h3',heading),row);
+  }
+  group(words.length?'من المكتبة':'شاهدت مؤخرًا',[...episodes.filter(x=>x.position>=1),...favoriteEpisodes],false);
+  const sources=getBuckets().flatMap(b=>b.items);
+  group(words.length?'المواقع':'مواقعك',words.length?sources:sources.filter(x=>favoriteUrls.includes(x.url)||x.personal),true);
+  if(!local.childElementCount&&!words.length)group('تصفّح المواقع',sources,true);
+ }
+ field.addEventListener('input',find);
+ window.addEventListener('sora-search14',find);
+ const history=el('historyGrid');
+ const picker=txt('div','','rail14 library14');
+ let mode='all';
+ function filterLibrary(){
+  let visible=0;
+  for(const tile of history.querySelectorAll('.sora-recent-card')){
+   const show=mode==='all'||tile.dataset.phase===mode;
+   tile.hidden=!show;if(show)visible++;
+  }
+  none.hidden=visible>0||mode==='all';
+ }
+ const none=txt('p','ما فيه حلقات بهذا التصنيف','empty');none.hidden=true;
+ for(const [value,label] of [['all','الكل'],['watching','قيد المشاهدة'],['done','تمت مشاهدتها']]){
+  const button=txt('button',label);button.type='button';
+  button.setAttribute('aria-pressed',String(mode===value));
+  button.onclick=()=>{mode=value;for(const b of picker.children)b.setAttribute('aria-pressed',String(b===button));filterLibrary()};
+  picker.append(button);
+ }
+ history.before(picker,none);
+ new MutationObserver(filterLibrary).observe(history,{childList:true});
+ filterLibrary();
+}
+
+function init(){mountDiscovery14();applyPageZoom();settingsBackGesture121();
  addEventListener('scroll',scheduleResumeFade114,{passive:true});
  addEventListener('resize',scheduleResumeFade114,{passive:true});
  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',scheduleResumeFade114);
