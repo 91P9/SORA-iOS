@@ -94,7 +94,8 @@ jobs:
               await tab('recent');
               await tab('search');
               await page.waitForSelector('#results94');
-              console.log('Search matches',await page.locator('.sora-search-result').count());
+              await page.waitForSelector('.sora-search-result');
+              assert.equal(await page.locator('.sora-search-result').first().innerText(),'Moonrise');
               await page.evaluate(()=>{
                 for(const n of [1,2]){
                   const url='https://example.org/episode/'+n;
@@ -105,7 +106,7 @@ jobs:
               await page.reload();
               await page.waitForSelector('.sora-resume-play');
               await tap('.sora-resume-play');
-              assert.match(await page.evaluate(()=>window.openedSite),/episode/);
+              assert.deepEqual(await page.evaluate(()=>window.openedSite),{url:'https://example.org/episode/2',position:'80'});
               await tab('settings');
               for(const title of ['المظهر والخلفية','الاتصال والبروكسي','حجب الإعلانات','إدارة المواقع','الأداء وإمكانية الوصول','ستوديو المشغّل']){
                 await page.getByText(title,{exact:true}).first().tap();
@@ -133,7 +134,19 @@ jobs:
                   await page.setViewportSize({width:852,height:393});
                   await shot('wide');
                 }
-                await tap('.sora-section-header button');
+                if(title==='المظهر والخلفية'){
+                  const session=await page.context().newCDPSession(page);
+                  const swipe=async end=>{
+                    for(const [type,x] of [['touchStart',388],['touchMove',370],['touchMove',end],['touchEnd',end]]){
+                      await session.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y:190}]});
+                    }
+                    await page.waitForTimeout(350);
+                  };
+                  await swipe(355);
+                  assert.equal(await page.locator('.sora-section-header').count(),1);
+                  await swipe(191);
+                  assert.equal(await page.locator('.sora-section-header').count(),0);
+                }else await tap('.sora-section-header button');
               }
               assert.deepEqual(errors,[]);
             } finally {await browser.close()}
