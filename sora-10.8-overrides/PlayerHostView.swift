@@ -25,7 +25,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private let glassBarBackground = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
     private let sourceDock = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
     private let sourceDockStack = UIStackView()
-    private let dockSections = ["home", "recent", "fav", "settings"]
+    private let dockSections = ["home", "recent", "search", "settings"]
     private let dockSelection = UIView()
     private var dockIndex: Int?
     private var resumeRequest: (url: URL, position: Double)?
@@ -747,22 +747,26 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             guard value.count == 6, let hex = UInt32(value, radix: 16) else { return UIColor(red: 0.72, green: 0.60, blue: 0.90, alpha: 1) }
             return UIColor(red: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255, blue: CGFloat(hex & 0xff) / 255, alpha: 1)
         }()
-        let tintAlpha = 0.22 - (level / 100) * 0.18
-        glassBarBackground.contentView.backgroundColor = tint.withAlphaComponent(tintAlpha)
-        sourceDock.contentView.backgroundColor = tint.withAlphaComponent(tintAlpha * 0.8)
-        if #available(iOS 26.0, *) {
-            let barEffect = UIGlassEffect(style: level >= 55 ? .clear : .regular)
-            barEffect.isInteractive = true
-            barEffect.tintColor = tint.withAlphaComponent(tintAlpha)
-            glassBarBackground.effect = barEffect
-            let dockEffect = UIGlassEffect(style: level >= 55 ? .clear : .regular)
-            dockEffect.isInteractive = true
-            dockEffect.tintColor = tint.withAlphaComponent(tintAlpha)
-            sourceDock.effect = dockEffect
-        } else {
-            let fallback = UIBlurEffect(style: .systemUltraThinMaterialDark)
-            glassBarBackground.effect = fallback
-            sourceDock.effect = fallback
+        let opacity = 0.76 - level * 0.0068
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        tint.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        let shade = UIColor(
+            red: 0.07 + red * 0.10,
+            green: 0.07 + green * 0.10,
+            blue: 0.09 + blue * 0.10,
+            alpha: opacity
+        )
+        for view in [glassBarBackground, sourceDock] {
+            if #available(iOS 26.0, *) {
+                if !(view.effect is UIGlassEffect) {
+                    let effect = UIGlassEffect(style: .clear)
+                    effect.isInteractive = true
+                    view.effect = effect
+                }
+            } else if view.effect == nil {
+                view.effect = UIBlurEffect(style: .systemUltraThinMaterialDark)
+            }
+            view.contentView.backgroundColor = shade
         }
         chromeGlassLevel99 = level
     }
@@ -781,8 +785,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         sourceDockStack.semanticContentAttribute = .forceRightToLeft
         sourceDockStack.translatesAutoresizingMaskIntoConstraints = false
         let sections: [(String, String, String)] = [
-            ("house", "الرئيسية", "home"), ("play.rectangle", "آخر مشاهدة", "recent"),
-            ("heart", "المفضلة", "fav"), ("slider.horizontal.3", "الإعدادات", "settings")
+            ("house", "الرئيسية", "home"), ("play.rectangle.on.rectangle", "المكتبة", "recent"),
+            ("magnifyingglass", "البحث", "search"), ("slider.horizontal.3", "الإعدادات", "settings")
         ]
         for (symbol, label, section) in sections {
             let item = UIButton(type: .system)
@@ -1093,10 +1097,12 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     nonisolated private func readWallpaperSelection123(_ url: URL, movie: Bool, fallbackType: UTType? = nil) {
-        let mime: String?
         if movie {
-            mime = fallbackType?.preferredMIMEType ?? "video/quicktime"
-        } else if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+            exportWallpaperVideo115(url)
+            return
+        }
+        let mime: String?
+        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
                   let identifier = CGImageSourceGetType(source) {
             mime = UTType(identifier as String)?.preferredMIMEType
         } else {
@@ -1107,6 +1113,49 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             DispatchQueue.main.async { [weak self] in self?.wallpaperStatus123("تعذر قراءة الخلفية. جرّب ملفًا أصغر من 22 ميغابايت.") }
             return
         }
+        previewWallpaper115(data, mime: mime)
+    }
+
+    nonisolated private func exportWallpaperVideo115(_ source: URL) {
+        let fileManager = FileManager.default
+        let stem = fileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let input = stem.appendingPathExtension(source.pathExtension.isEmpty ? "mov" : source.pathExtension)
+        let output = stem.appendingPathExtension("preview.mp4")
+        let errorMessage = "تعذر تجهيز حركة الخلفية. جرّب صورة حيّة أخرى أو مقطعًا قصيرًا."
+        do {
+            let length = try source.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard (1...80_000_000).contains(length) else { throw CocoaError(.fileReadTooLarge) }
+            // Pickers may remove the source file as soon as their completion handler returns.
+            try fileManager.copyItem(at: source, to: input)
+        } catch {
+            try? fileManager.removeItem(at: input)
+            DispatchQueue.main.async { [weak self] in self?.wallpaperStatus123(errorMessage) }
+            return
+        }
+        let asset = AVURLAsset(url: input)
+        guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetMediumQuality),
+              export.supportedFileTypes.contains(.mp4) else {
+            try? fileManager.removeItem(at: input)
+            DispatchQueue.main.async { [weak self] in self?.wallpaperStatus123(errorMessage) }
+            return
+        }
+        export.outputURL = output
+        export.outputFileType = .mp4
+        export.shouldOptimizeForNetworkUse = true
+        export.exportAsynchronously { [weak self] in
+            defer {
+                try? fileManager.removeItem(at: input)
+                try? fileManager.removeItem(at: output)
+            }
+            guard export.status == .completed, let data = try? Self.readWallpaper123(output) else {
+                DispatchQueue.main.async { self?.wallpaperStatus123(errorMessage) }
+                return
+            }
+            self?.previewWallpaper115(data, mime: "video/mp4")
+        }
+    }
+
+    nonisolated private func previewWallpaper115(_ data: Data, mime: String) {
         DispatchQueue.main.async { [weak self] in
             self?.pendingWallpaper123 = (data, mime)
             self?.streamWallpaper123(data, mime: mime, preview: true)
@@ -1272,7 +1321,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         pageGeneration += 1
         automaticConnection.reset()
         proxyInUse = false; recoveryRunning = false; recoveryCount = 0
-        let safeSection = ["home", "recent", "fav", "settings"].contains(section) ? section : "home"
+        let safeSection = ["home", "recent", "fav", "search", "settings"].contains(section) ? section : "home"
         if returningFromSite && safeSection == "home" {
             home.evaluateJavaScript("selectTab('home', false); window.soraRestoreReturn?.();")
         } else {

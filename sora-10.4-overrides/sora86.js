@@ -39,6 +39,8 @@ function applyGlobalGlass99(notify=true){
  const level=Math.max(0,Math.min(100,Number(chromeGlass99)||0));
  root.style.setProperty('--sora-glass-strong',String((.60-level*.0048).toFixed(3)));
  root.style.setProperty('--sora-glass-soft',String((.30-level*.0024).toFixed(3)));
+ root.style.setProperty('--sora-chrome-alpha',String((.94-level*.0065).toFixed(3)));
+ root.style.setProperty('--sora-chrome-blur',(24-level*.14)+'px');
  root.style.setProperty('--sora-glass-edge',String((.35+level*.003).toFixed(3)));
  if(notify){try{window.webkit?.messageHandlers?.soraChrome?.postMessage({opacity:level,tint:themes[themeIndex]?.[1]||'#b994e5'})}catch{}}
 }
@@ -178,11 +180,17 @@ function showRecentReel114(list,current,select){
  }
  return shelf;
 }
-function attachResumePan114(card,move){
- let drag=null;
+function attachResumePan114(card,move,previewArt){
+ let drag=null,previewDirection=0;
+ const preview=new Image();
+ preview.className='sora-resume-next-image';
+ preview.alt='';preview.decoding='async';
+ card.prepend(preview);
+ preview.onload=()=>{if(drag?.active)card.style.setProperty('--sora-hero-reveal',String(drag.reveal||0))};
  const clear=()=>{
   drag=null;card.classList.remove('sora-hero-dragging');
   card.style.removeProperty('--sora-hero-drag');
+  card.style.removeProperty('--sora-hero-reveal');
  };
  card.addEventListener('pointerdown',event=>{
   if(!event.isPrimary||event.button!==0||event.target.closest('button'))return;
@@ -197,7 +205,17 @@ function attachResumePan114(card,move){
    drag.active=true;card.classList.add('sora-hero-dragging');
    try{card.setPointerCapture(event.pointerId)}catch{}
   }
-  if(!reducedMotion())card.style.setProperty('--sora-hero-drag',Math.max(-64,Math.min(64,x*.3))+'px');
+  if(reducedMotion())return;
+  const direction=x>0?1:-1;
+  if(direction!==previewDirection){
+   previewDirection=direction;
+   const source=previewArt(direction);
+   if(source)preview.src=source;else preview.removeAttribute('src');
+  }
+  const reveal=Math.min(.88, Math.abs(x)/Math.max(100,card.clientWidth*.60));
+  drag.reveal=reveal;
+  card.style.setProperty('--sora-hero-drag',Math.max(-74,Math.min(74,x*.4))+'px');
+  card.style.setProperty('--sora-hero-reveal',preview.complete&&preview.naturalWidth?String(reveal):'0');
  });
  card.addEventListener('pointercancel',clear);
  card.addEventListener('lostpointercapture',clear);
@@ -206,7 +224,7 @@ function attachResumePan114(card,move){
   const x=event.clientX-drag.x,active=drag.active;
   const quick=event.timeStamp-drag.time<280&&Math.abs(x)>28;
   clear();
-  if(active&&(Math.abs(x)>45||quick))move(x>0?1:-1);
+  if(active&&(Math.abs(x)>Math.max(44,card.clientWidth*.13)||quick))move(x>0?1:-1);
  });
 }
 function renderResume() {
@@ -276,16 +294,7 @@ function renderResume() {
   cover.src=image;card.classList.add('has-art');card.append(cover);
  }
  card.append(info);
- if(list.length>1){
-  const controls=txt('div','','sora-resume-pagination');
-  const previous=txt('button','›'),next=txt('button','‹'),count=txt('span',(current+1).toLocaleString('ar-SA')+' / '+list.length.toLocaleString('ar-SA'));
-  count.setAttribute('aria-live','polite');
-  for(const [button,label,offset] of [[previous,'الحلقة السابقة',-1],[next,'الحلقة التالية',1]]){
-   button.type='button';button.setAttribute('aria-label',label);button.onclick=()=>move(offset);
-  }
-  controls.append(previous,count,next);card.append(controls);
-  attachResumePan114(card,move);
- }
+ if(list.length>1)attachResumePan114(card,move,offset=>episodeArt(list[(current+offset+list.length)%list.length]));
  section.dataset.series=series;
  const shelf=showRecentReel114(list,current,select);
  section.replaceChildren(card,...(shelf?[shelf]:[]));
@@ -328,22 +337,40 @@ function renderFavoriteEpisodes(){const grid=el('sora86FavWorksGrid');if(!grid)r
 }
 function reducedMotion(){return localStorage.getItem('sora.reducedMotion.v86')==='1'||matchMedia('(prefers-reduced-motion: reduce)').matches}
 function setNavPosition(index,animate=true){const l=el('soraLens86');if(!l)return;l.style.transition=animate&&!reducedMotion()?'':'none';l.style.right='auto';l.style.insetInlineStart='5px';l.style.transform='translate3d('+(-index*100)+'%,0,0)'}
-function setTab86(tab,scroll=true){let value=['home','recent','fav','settings'].includes(tab)?tab:'home';
- document.body.dataset.page=value;if(value!=='home'){el('formPanel').hidden=true;el('toggle').setAttribute('aria-expanded','false'); }try{activeTab=value;save(tabKey,value)}catch{}
- if(el('homeView'))el('homeView').hidden=true;
- if(el('allView'))el('allView').hidden=value!=='home';
- if(el('favView'))el('favView').hidden=value!=='fav';
- if(el('historyView'))el('historyView').hidden=value!=='recent';
- if(el('sora86Settings'))el('sora86Settings').hidden=value!=='settings';
- for(const b of document.querySelectorAll('.sora-tabs [data-tab]'))b.setAttribute('aria-selected',String(b.dataset.tab===value));
+const mainTabs115=['home','recent','search','settings'];
+const tabScroll115=new Map();
+let libraryPane115='recent';
+function setLibraryPane115(value){
+ libraryPane115=value==='fav'?'fav':'recent';
+ el('favView').hidden=libraryPane115!=='fav';
+ el('historyView').hidden=libraryPane115!=='recent';
+ for(const button of document.querySelectorAll('[data-library]')){
+  button.setAttribute('aria-pressed',String(libraryPane115===button.dataset.library));
+ }
+ if(libraryPane115==='recent')renderEpisodes();else renderFavoriteEpisodes();
+}
+function setTab86(tab,scroll=true){
+ const value=tab==='fav'?'recent':mainTabs115.includes(tab)?tab:'home';
+ const before=document.body.dataset.page;
+ if(before&&before!==value)tabScroll115.set(before,window.scrollY);
+ document.body.dataset.page=value;
+ document.body.classList.toggle('sora-subpage',value==='settings'&&!!subpage);
+ if(value!=='home'){el('formPanel').hidden=true;el('toggle').setAttribute('aria-expanded','false')}
+ activeTab=value;
+ const views={home:el('allView'),recent:el('soraLibrary115'),search:el('soraSearchView115'),settings:el('sora86Settings')};
+ el('homeView').hidden=true;
+ for(const [key,page] of Object.entries(views))page.hidden=key!==value;
+ if(value==='recent')setLibraryPane115(tab==='fav'?'fav':libraryPane115);
+ for(const button of document.querySelectorAll('.sora-tabs [data-tab]')){
+  button.setAttribute('aria-selected',String(button.dataset.tab===value));
+ }
  const header=document.querySelector('main>h1'),headline=document.querySelector('main>.kicker'),sub=document.querySelector('main>p:not(.note):not(.status)');
  for(const n of [header,headline,sub])if(n)n.hidden=value!=='home';
- const idx=['home','recent','fav','settings'].indexOf(value);navIndex=idx;setNavPosition(idx);
- subpage='';document.body.classList.remove('sora-subpage');
- if(el('sora86SettingsBody')&&value==='settings')renderSettingsRoot();
+ navIndex=mainTabs115.indexOf(value);setNavPosition(navIndex);
  if(value==='home')scheduleResumeFade114();
- if(value==='recent')renderEpisodes();if(value==='fav')renderFavoriteEpisodes();if(scroll)window.scrollTo({top:0,behavior:'instant'});
- if(!reducedMotion()){const page=value==='settings'?el('sora86Settings'):value==='fav'?el('favView'):value==='recent'?el('historyView'):el('allView');page?.animate([{opacity:.72,transform:'translateY(7px)'},{opacity:1,transform:'translateY(0)'}],{duration:210,easing:'cubic-bezier(.2,.75,.25,1)'})}
+ if(before===value)return;
+ if(scroll)window.scrollTo({top:tabScroll115.get(value)||0,behavior:'instant'});
+ if(!reducedMotion())views[value].animate([{opacity:.78,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:200,easing:'cubic-bezier(.2,.75,.25,1)'});
 }
 // Updating the original function preserves all legacy call-sites (including the native Sources action).
 window.selectTab=setTab86;
@@ -427,7 +454,8 @@ function renderSettingsRoot() {
  box.replaceChildren();
  const zoom = localStorage.getItem('sora.zoom.v111') === '1';
  const groups = [
-  ['المشاهدة', [['ستوديو المشغّل', 'الطولي والعرضي وملء الشاشة', 'studio'], ['أوضاع العرض', '', 'layout'], ['المظهر والخلفية', '', 'themes']]],
+  ['المظهر', [['المظهر والخلفية', 'الثيمات والخلفية وشفافية الزجاج', 'themes'], ['أوضاع العرض', '', 'layout']]],
+  ['المشاهدة', [['ستوديو المشغّل', 'الطولي والعرضي وملء الشاشة', 'studio']]],
   ['التصفح', [['الاتصال والبروكسي', '', 'network'], ['حجب الإعلانات', '', 'shield'], ['إدارة المواقع', '', 'manage']]],
   ['التطبيق', [['الأداء وإمكانية الوصول', zoom ? 'تكبير الصفحات مفعّل' : '', 'performance'], ['النسخ الاحتياطي', '', 'backup']]]
  ];
@@ -437,18 +465,6 @@ function renderSettingsRoot() {
   for (const [label, detail, page] of rows) addRow(menu, '', label, detail, page);
   box.append(menu);
  }
- const quick=txt('button','خيارات الإعدادات','sora-settings-quick');
- quick.type='button';
- quick.onclick=()=>{
-  const items=[
-   {title:'ستوديو المشغّل',icon:'play.rectangle',action:()=>settingsPage('studio')},
-   {title:'الاتصال والبروكسي',icon:'wifi',action:()=>settingsPage('network')},
-   {title:'الحماية',icon:'shield',action:()=>settingsPage('shield')},
-   {title:'المظهر والخلفية',icon:'paintpalette',action:()=>settingsPage('themes')}
-  ];
-  if(!window.soraPlayerUI112?.native(quick,items,'player'))settingsPage('studio');
- };
- box.append(quick);
  if (window.__soraAppVersion) box.append(txt('p', 'SORA ' + window.__soraAppVersion, 'sora-version'));
 }
 let settingsRootScroll=0, settingsBackPreview=null;
@@ -540,12 +556,12 @@ function settingsPage(page){if(!subpage){settingsRootScroll=window.scrollY;setti
 }
 window.soraNavigateBack99=()=>{
   if(window.soraCloseSite112?.())return true;
-  if(document.body.dataset.page==='home'&&!el('results94').hidden){window.stop94?.();return true}
+  if(document.body.dataset.page==='search'&&!el('results94').hidden){window.stop94?.();return true}
  if(document.body.dataset.page==='settings'){
   if(subpage){returnSettingsRoot();const box=el('sora86SettingsBody');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)box?.animate([{opacity:.7,transform:'translateX(-10px)'},{opacity:1,transform:'translateX(0)'}],{duration:220,easing:'cubic-bezier(.2,.75,.25,1)'});return true}
   setTab86('home');return true;
  }
- if(['fav','recent'].includes(document.body.dataset.page)){setTab86('home');return true}
+ if(['recent','search'].includes(document.body.dataset.page)){setTab86('home');return true}
  return false;
 };
 function boxCard(parent){const c=document.createElement('div');c.className='sora-settings-card';parent.append(c);return c}
@@ -589,7 +605,7 @@ function setWallpaper123(entry){
 }
 function wallpaperElement123(entry){
  const node=document.createElement(entry.video?'video':'img');
- if(entry.video){node.muted=true;node.loop=true;node.playsInline=true;node.preload='auto';node.disablePictureInPicture=true}
+ if(entry.video){node.defaultMuted=true;node.muted=true;node.loop=true;node.playsInline=true;node.preload='auto';node.disablePictureInPicture=true}
  node.src=entry.url;
  return node;
 }
@@ -697,6 +713,8 @@ function themeSettings(parent){
   grid.append(button);
  }
  const glassCard=boxCard(parent);
+ const glassPreview=txt('div','','sora-glass-preview');
+ glassPreview.append(txt('span','معاينة الزجاج'));glassCard.append(glassPreview);
  slider(glassCard,'شفافية الزجاج',chromeGlass99,0,100,n=>{chromeGlass99=n;save(chromeGlassKey99,n);applyGlobalGlass99(true)});
  wallpaperSettings123(parent);
 }
@@ -1094,9 +1112,10 @@ function init(){applyPageZoom();settingsBackGesture121();
  const h=el('historyView');if(h){const title=h.querySelector('.sora-view-title h2'),desc=h.querySelector('.sora-view-title p');if(title)title.textContent='آخر مشاهدة';if(desc)desc.textContent='';let clear=el('clearHistory');if(clear){clear.textContent='مسح آخر مشاهدة';clear.onclick=()=>{if(confirm('مسح جميع الحلقات من آخر مشاهدة؟')){episodes=[];saveEpisodes();renderEpisodes()}}}}
  const fav=el('favView');if(fav){const head=txt('h3','أعمالك المفضلة');const grid=document.createElement('div');grid.className='grid';grid.id='sora86FavWorksGrid';const sitesTitle=txt('h3','المواقع المفضلة');fav.insertBefore(head,el('favoritesGrid'));fav.insertBefore(grid,el('favoritesGrid'));fav.insertBefore(sitesTitle,el('favoritesGrid'));renderFavoriteEpisodes()}
  const goSettings=el('sora86SettingsBody');if(goSettings)renderSettingsRoot();
- // Migrate old saved active tab identifiers to the redesigned four tabs.
- let requested='home';try{requested=read(tabKey,'home')}catch{};if(requested==='history')requested='recent';if(requested==='all')requested='home';
- setTab86(requested,false);renderEpisodes();applyGlobalGlass99(true);
+ for(const button of document.querySelectorAll('[data-library]')){
+  button.onclick=()=>{if(libraryPane115!==button.dataset.library){setLibraryPane115(button.dataset.library);haptic()}};
+ }
+ setTab86('home',false);renderEpisodes();applyGlobalGlass99(true);
  if(localStorage.getItem('sora.reducedMotion.v86')==='1')document.documentElement.classList.add('sora-reduce-motion');
  wallpaperBridge123()?.postMessage('load');
 }
@@ -1289,7 +1308,6 @@ function stop94() {
  const box = $('results94');
  box.hidden = true;
  box.replaceChildren();
- document.body.classList.remove('sora-search-active');
 }
 window.stop94 = stop94;
 
@@ -1379,7 +1397,6 @@ window.soraResumeSearch112=()=>{
 };
 window.publishActivity112=publishActivity112;
 async function search94(query) {
- window.soraCloseSite112?.();
  stop94();
  if (!searchWords(query).length) return;
  const controller = run94 = new AbortController();
@@ -1396,7 +1413,6 @@ async function search94(query) {
  const hits = node('div','sora-search-hits');
  box.replaceChildren(header,status,hits);
  box.hidden = false;
- document.body.classList.add('sora-search-active');
 
  const entries = getBuckets(true).flatMap(bucket => bucket.items);
  const sources = new Map();
@@ -1462,7 +1478,7 @@ function boot94(){
  if(activity)activity.onclick=()=>{
   const text=activity.textContent;
   activity.hidden=true;
-  if(text.includes('البحث')){window.selectTab('home',false);$('results94').scrollIntoView({block:'start'})}
+  if(text.includes('البحث')){window.selectTab('search',false);$('results94').scrollIntoView({block:'start'})}
   else if(text.includes('البروكسيات')||text.includes('الفحص'))window.soraOpenNetwork112?.();
   else if(text.includes('الحجب'))window.soraOpenShield112?.();
  };

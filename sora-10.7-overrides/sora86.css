@@ -470,18 +470,15 @@ body .sora-resume-button {
 body .sora-resume-button.has-art { min-height:clamp(270px,58svh,520px); }
 body .sora-resume-button .sora-resume-image { object-position:center 45%; opacity:var(--sora-episode-fade,1); }
 body .sora-resume-button::after { background:linear-gradient(0deg,#111116 3%,#141119f2 15%,#17121738 55%,transparent 75%); }
-.sora-resume-actions,.sora-resume-pagination { display:flex; align-items:center; gap:8px; }
+.sora-resume-actions { display:flex; align-items:center; gap:8px; }
 body .sora-resume-actions .sora-resume-play {
  width:auto; min-height:44px; height:auto; padding:5px 15px; border:0; border-radius:14px;
  font:700 14px system-ui; cursor:pointer;
 }
-.sora-resume-save,.sora-resume-pagination button {
+.sora-resume-save {
  color:#fff; min-width:44px; min-height:44px; background:#ffffff18; border:1px solid #ffffff22;
  border-radius:14px; font:600 20px system-ui; cursor:pointer;
 }
-.sora-resume-pagination { position:absolute; inset-inline-end:16px; bottom:21px; gap:4px; }
-.sora-resume-pagination button { min-height:40px; min-width:39px; font-size:20px; }
-.sora-resume-pagination span { color:#f0dfd2; font-size:11px; font-variant-numeric:tabular-nums; }
 .sora-resume-button[data-direction="1"] { --sora-slide:14px; }
 .sora-resume-button[data-direction="-1"] { --sora-slide:-14px; }
 .sora-resume-button[data-direction] :is(.sora-resume-image,.sora-resume-labels) {
@@ -542,8 +539,7 @@ body #formPanel form { gap:6px; }
 body #formPanel :is(textarea,input) { min-height:38px; font-size:16px; margin:0; }
 body #formPanel label { font-size:13px; }
 body #formPanel :is(#status,#openStatus):empty { display:none; }
-body.sora-site-active #allView .sora-source-catalog,body.sora-site-active #soraResume,
-body.sora-site-active #results94 { display:none; }
+body.sora-site-active #allView .sora-source-catalog,body.sora-site-active #soraResume { display:none; }
 body #soraSiteView { padding:4px 0 16px; }
 .sora-site-view-head h2 { flex:1; margin:0; min-width:0; color:#f9f6f3; overflow-wrap:anywhere; font-size:19px; }
 .sora-site-message { margin-block:14px; color:#d2c6bf; }
@@ -810,3 +806,45 @@ html.sora-reduce-motion .sora-resume-button .sora-resume-labels{
   opacity:1;animation:none!important;transition:none!important;
  }
 }
+
+/* SORA 11.5 */
+body .sora-tabs,
+.sora-glass-preview > span {
+ background:linear-gradient(145deg,#ffffff16,transparent 52%),rgb(22 24 34 / var(--sora-chrome-alpha,.55))!important;
+ -webkit-backdrop-filter:blur(var(--sora-chrome-blur,16px)) saturate(1.35);
+ backdrop-filter:blur(var(--sora-chrome-blur,16px)) saturate(1.35);
+}
+.sora-glass-preview {
+ display:grid;place-items:center;min-height:76px;margin-bottom:12px;border-radius:12px;
+ background:linear-gradient(125deg,var(--sora-mid),var(--sora-end) 50%,var(--sora-tint));
+}
+.sora-glass-preview > span {
+ display:block;padding:9px 15px;border:1px solid #ffffff44;border-radius:12px;
+ color:#fff;font-size:13px;font-weight:650;
+}
+#soraLibrary115 :is(#historyView,#favView) > .sora-view-title { display:none; }
+.sora-library-switch {
+ display:grid;grid-template-columns:1fr 1fr;gap:4px;
+ padding:4px;margin-bottom:16px;border:1px solid #ffffff26;border-radius:15px;background:#ffffff0b;
+}
+.sora-library-switch button {
+ min-height:43px;padding:6px;border:1px solid transparent;border-radius:11px;background:transparent;
+ color:#e9e7f1;font-weight:650;
+}
+.sora-library-switch button[aria-pressed=true] {
+ border-color:#ffffff32;background:#ffffff1c;color:#fff;
+}
+body .sora-resume-button .sora-resume-image {
+ opacity:calc(var(--sora-episode-fade,1) * (1 - var(--sora-hero-reveal,0)));
+ transition:transform 210ms cubic-bezier(.2,.8,.2,1),opacity 210ms ease-out;
+}
+body .sora-resume-button .sora-resume-next-image {
+ position:absolute;inset:0 -5%;width:110%;height:100%;z-index:-2;
+ object-fit:cover;object-position:center 35%;pointer-events:none;
+ opacity:calc(var(--sora-episode-fade,1) * var(--sora-hero-reveal,0));
+ transform:translate3d(calc(var(--sora-hero-drag,0px) * .38),0,0);
+ transition:transform 210ms cubic-bezier(.2,.8,.2,1),opacity 210ms ease-out;
+}
+body .sora-resume-button.sora-hero-dragging .sora-resume-next-image { transition:none; }
+html.sora-reduce-motion .sora-resume-next-image { display:none; }
+@media(prefers-reduced-motion:reduce) { .sora-resume-next-image { display:none; } }
