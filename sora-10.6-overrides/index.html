@@ -54,7 +54,12 @@ function pumpSitePreviews113(){
  for(const url of soraPreviewQueue){
   if(soraPreviewPending.size>=2)break;
   soraPreviewQueue.delete(url);
-  if(soraPreviewPending.has(url)||!matchingSiteCards113(url).some(nearSiteViewport113))continue;
+  if(soraPreviewPending.has(url))continue;
+  const cards=matchingSiteCards113(url);
+  if(!cards.some(nearSiteViewport113)){
+   for(const card of cards)soraPreviewObserver?.observe(card);
+   continue;
+  }
   const until=soraPreviewRetry.get(url)||0;
   if(Date.now()<until)continue;
   const timeout=setTimeout(()=>window.soraPreviewResult(url,''),26000);
