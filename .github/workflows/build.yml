@@ -1,8 +1,8 @@
-name: Build SORA 12.0 IPA
+name: Build SORA 12.1 IPA
 on:
   workflow_dispatch:
   push:
-    branches: [codex/sora-12.0]
+    branches: [codex/sora-12.1]
 permissions:
   contents: read
 jobs:
@@ -18,7 +18,7 @@ jobs:
           cp sora-10.7-overrides/sora86.css SORA-iOS-Xcode-Project/SORAPlayer/Resources/
           cp sora-10.8-overrides/browser.js SORA-iOS-Xcode-Project/SORAPlayer/Resources/
           cp sora-10.8-overrides/PlayerHostView.swift sora-10.8-overrides/SORAPlayerApp.swift SORA-iOS-Xcode-Project/SORAPlayer/
-          sed -i '' 's/MARKETING_VERSION = 10.3/MARKETING_VERSION = 12.0/g; s/CURRENT_PROJECT_VERSION = 1003/CURRENT_PROJECT_VERSION = 1200/g' SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj/project.pbxproj
+          sed -i '' 's/MARKETING_VERSION = 10.3/MARKETING_VERSION = 12.1/g; s/CURRENT_PROJECT_VERSION = 1003/CURRENT_PROJECT_VERSION = 1201/g' SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj/project.pbxproj
           node --check SORA-iOS-Xcode-Project/SORAPlayer/Resources/browser.js
           node --check SORA-iOS-Xcode-Project/SORAPlayer/Resources/sora86.js
       - name: Build unsigned iPhone app
@@ -29,16 +29,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/SORA-Payload/Payload"
           cp -R "$RUNNER_TEMP/SORA-DerivedData/Build/Products/Release-iphoneos/SORAPlayer.app" "$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app"
           plist="$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 12.0' "$plist"
-          /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 1200' "$plist"
-          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = '12.0'
-          test "$(plutil -extract CFBundleVersion raw "$plist")" = '1200'
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 12.1' "$plist"
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 1201' "$plist"
+          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = '12.1'
+          test "$(plutil -extract CFBundleVersion raw "$plist")" = '1201'
           cd "$RUNNER_TEMP/SORA-Payload"
-          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-12.0-unsigned.ipa" Payload
+          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-12.1-unsigned.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: SORA-12.0-unsigned-IPA
-          path: SORA-12.0-unsigned.ipa
+          name: SORA-12.1-unsigned-IPA
+          path: SORA-12.1-unsigned.ipa
           if-no-files-found: error
 
       - name: Launch the simulator build
@@ -136,11 +136,33 @@ jobs:
               await tap('.sora-resume-play');
               assert.deepEqual(await page.evaluate(()=>window.openedSite),{url:'https://example.org/episode/2',position:'80'});
               await tab('settings');
+              await page.fill('#sora86SettingsBody .filter12','شفافية');
+              assert.equal(await page.locator('.sora-settings-list>button:visible').count(),1);
+              await page.fill('#sora86SettingsBody .filter12','');
+              await shot('preferences');
               for(const title of ['المظهر والخلفية','الاتصال والبروكسي','حجب الإعلانات','إدارة المواقع','الأداء وإمكانية الوصول','ستوديو المشغّل']){
                 await page.getByText(title,{exact:true}).first().tap();
                 await page.waitForTimeout(300);
                 assert.equal(await page.getByText('تعذر فتح هذا القسم').count(),0);
                 console.log(title,await page.evaluate(()=>[document.body.scrollHeight,document.body.scrollWidth]));
+                if(title==='المظهر والخلفية'){
+                  await tap('.pin121');
+                  assert.equal(await page.getAttribute('.pin121','aria-pressed'),'true');
+                  await shot('themes');
+                }
+                if(title==='إدارة المواقع'){
+                  await tap('.more121');
+                  await page.waitForSelector('.more121[aria-expanded=true]');
+                  await tap('.batch121 button');
+                  await tap('.site121 input');
+                  await page.locator('.sora-settings-card:has(.batch121) select').first().selectOption({index:1});
+                  await tap('.site121 input');
+                  assert.equal(await page.textContent('.batch121 span'),'2');
+                  await shot('manage');
+                  page.once('dialog',dialog=>dialog.accept('مجموعة اختبار'));
+                  await tap('.batch121 button:nth-child(3)');
+                  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('sora.sections.v98')||'{}').custom?.some(c=>c.urls.length===2));
+                }
                 if(title==='الاتصال والبروكسي'){
                   await tap('.help12');
                   await page.waitForSelector('#settingHint12');
