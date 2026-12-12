@@ -479,14 +479,24 @@ function navGesture() {
  for(const button of buttons)button.onclick=()=>{if(Date.now()>=suppressUntil)setTab86(button.dataset.tab)};
 }
 const settingPaths={layout:'M4 5h7v6H4z M13 5h7v6h-7z M4 13h16v6H4z',themes:'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1 M7.5 10h.01 M11 7h.01 M15 8h.01 M17 11h.01',studio:'M4 5h16v14H4z M10 9l5 3-5 3z',network:'M3 9a14 14 0 0 1 18 0 M6 12a9 9 0 0 1 12 0 M9 15a5 5 0 0 1 6 0 M12 18h.01',shield:'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z M9 12l2 2 4-4',manage:'M4 6h16 M4 12h16 M4 18h16 M8 4v4 M15 10v4 M10 16v4',performance:'M12 3v9l5 3 M21 12a9 9 0 1 1-9-9',backup:'M4 12a8 8 0 1 0 2-5 M4 4v5h5 M12 8v5l3 2'};
-function addRow(container,icon,title,subtitle,page){const button=document.createElement('button');button.type='button';const symbol=txt('span','','sora-setting-icon'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS('http://www.w3.org/2000/svg','path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',settingPaths[page]||settingPaths.layout);svg.append(path);symbol.append(svg);const labels=document.createElement('span');labels.className='sora-setting-text';labels.append(txt('strong',title));if(subtitle)labels.append(txt('small',subtitle));button.append(symbol,labels,txt('span','‹','sora-settings-chevron'));button.onclick=()=>settingsPage(page);container.append(button)}
+function addRow(container,icon,title,subtitle,page){const button=document.createElement('button');button.type='button';const symbol=txt('span','','sora-setting-icon'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS('http://www.w3.org/2000/svg','path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',settingPaths[page]||settingPaths.layout);svg.append(path);symbol.append(svg);const labels=document.createElement('span');labels.className='sora-setting-text';labels.append(txt('strong',title));button.dataset.find=[title,subtitle,({
+ themes:'تمويه تعتيم زجاج شفافية خلفية متحركة GIF ثيمات ألوان',
+ network:'بروكسي فحص اتصال خوادم تحديث SOCKS5 HTTP',
+ manage:'إخفاء ترتيب قوائم تصنيف تعديل نقل',
+ performance:'بطارية حركة طاقة نسخ تكبير معاينات صور',
+ shield:'حماية نوافذ حظر قواعد إعلانات',
+ studio:'سرعة تقديم فيديو ترجمة صوت طولي عرضي',
+ backup:'استعادة تصدير بيانات',layout:'شبكة عرض بطاقات'
+ })[page]].join(' ');button.append(symbol,labels,txt('span','‹','sora-settings-chevron'));button.onclick=()=>settingsPage(page);container.append(button)}
 let activeHelp12;
 function dismissHelp12(){
  if(!activeHelp12)return;
  const {button,bubble}=activeHelp12;
  button.setAttribute('aria-expanded','false');
  button.removeAttribute('aria-describedby');
- bubble.remove();
+ bubble.removeAttribute('id');
+ if(reducedMotion()||!bubble.animate)bubble.remove();
+ else {bubble.style.pointerEvents='none';bubble.animate([{opacity:1},{opacity:0,transform:'scale(.96)'}],{duration:115,fill:'forwards'}).finished.then(()=>bubble.remove(),()=>bubble.remove())}
  activeHelp12=null;
 }
 document.addEventListener('pointerdown',event=>{
@@ -547,7 +557,14 @@ function renderSettingsRoot() {
   ['التصفح', [['الاتصال والبروكسي', '', 'network'], ['حجب الإعلانات', '', 'shield'], ['إدارة المواقع', '', 'manage']]],
   ['التطبيق', [['الأداء وإمكانية الوصول', zoom ? 'تكبير الصفحات مفعّل' : '', 'performance'], ['النسخ الاحتياطي', '', 'backup']]]
  ];
+ const pins=read('sora.pins121',[]);
+ const pinned=groups.flatMap(g=>g[1]).filter(r=>pins.includes(r[2]));
+ if(pinned.length){
+  for(const group of groups)group[1]=group[1].filter(r=>!pins.includes(r[2]));
+  groups.unshift(['المثبّتة',pinned]);
+ }
  for (const [title, rows] of groups) {
+  if(!rows.length)continue;
   box.append(txt('h3', title, 'sora-settings-group-title'));
   const menu = txt('div', '', 'sora-settings-list');
   for (const [label, detail, page] of rows) addRow(menu, '', label, detail, page);
@@ -559,7 +576,8 @@ function renderSettingsRoot() {
   let count=0;
   for(const group of box.querySelectorAll('.sora-settings-list')){
    for(const row of group.children){
-    row.hidden=!row.textContent.includes(finder.value.trim());
+    const norm=x=>x.toLowerCase().replace(/[أإآ]/g,'ا').replace(/[ً-ٟـ]/g,'');
+    row.hidden=!norm(finder.value.trim()).split(/\s+/).every(word=>norm(row.dataset.find).includes(word));
     if(!row.hidden)count++;
    }
    group.hidden=group.previousElementSibling.hidden=![...group.children].some(row=>!row.hidden);
@@ -650,7 +668,19 @@ function settingsBackGesture121() {
 function returnSettingsRoot(){dismissHelp12();subpage='';document.body.classList.remove('sora-subpage');renderSettingsRoot();requestAnimationFrame(()=>window.scrollTo({top:settingsRootScroll,behavior:'auto'}))}
 function settingsPage(page){if(!subpage){settingsRootScroll=window.scrollY;settingsBackPreview=el('sora86SettingsBody')?.cloneNode(true)}subpage=page;document.body.classList.add('sora-subpage');const box=el('sora86SettingsBody');if(!box)return;
  const labels={layout:'واجهة التطبيق',themes:'المظهر والثيمات',studio:'استوديو المشغل',network:'الاتصال التلقائي',shield:'الحماية',manage:'إدارة المواقع',performance:'الأداء والبطارية',backup:'النسخ الاحتياطي'};
- box.replaceChildren();const head=document.createElement('div');head.className='sora-section-header';const back=txt('button','رجوع ›');back.onclick=returnSettingsRoot;head.append(back,txt('h2',labels[page]||'الإعدادات'));box.append(head);
+ box.replaceChildren();const head=document.createElement('div');head.className='sora-section-header';const back=txt('button','رجوع ›');back.onclick=returnSettingsRoot;head.append(back,txt('h2',labels[page]||'الإعدادات'));const pin=txt('button','','pin121');
+ const pins=read('sora.pins121',[]);
+ function paintPin(){
+  const yes=pins.includes(page);
+  pin.textContent=yes?'★':'☆';
+  pin.setAttribute('aria-label',yes?'إلغاء التثبيت':'تثبيت في الإعدادات');
+  pin.setAttribute('aria-pressed',String(yes));
+ }
+ pin.onclick=()=>{
+  if(pins.includes(page))pins.splice(pins.indexOf(page),1);else pins.push(page);
+  if(save('sora.pins121',pins)){paintPin();haptic()}
+ };
+ paintPin();head.append(pin);box.append(head);
  const container=txt('div','','sora-settings-content');box.append(container);
  if(!reducedMotion())container.animate?.([{opacity:.82,transform:'translateY(7px)'},{opacity:1,transform:'translateY(0)'}],{duration:190,easing:'cubic-bezier(.2,.8,.3,1)'});
  try{
@@ -729,6 +759,7 @@ function wallpaperElement123(entry){
 function syncWallpaperMotion123(){
  const node=el('soraWallpaperMedia123');
  if(!(node instanceof HTMLVideoElement))return;
+ if(!document.hidden&&!reducedMotion()&&localStorage.getItem('sora.pauseWallpaper121')==='1'){node.pause();return}
  if(document.hidden||reducedMotion()){node.pause();if(!document.hidden&&node.readyState>=1)node.currentTime=0}
  else node.play().catch(()=>{});
 }
@@ -822,7 +853,7 @@ function wallpaperSettings123(parent){
 }
 function themeSettings(parent){
  const grid=txt('div','','sora-themes');parent.append(grid);
- const visible=new Set([0,1,2,3,themeIndex]);
+ const visible=new Set([themeIndex,...themes.map((_,i)=>i)]);
  for(const i of visible){
   const t=themes[i],button=txt('button',t[0],'sora-theme');button.type='button';
   button.setAttribute('aria-pressed',String(themeIndex===i));
@@ -840,6 +871,15 @@ function themeSettings(parent){
  glassPreview.append(txt('span','معاينة الزجاج'));glassCard.append(glassPreview);
  slider(glassCard,'شفافية الزجاج',chromeGlass99,0,100,n=>{chromeGlass99=n;save(chromeGlassKey99,n);applyGlobalGlass99(true)});
  wallpaperSettings123(parent);
+ const wallpaper=parent.lastElementChild;
+ const pause=txt('button','','pause121');
+ const paint=()=>{
+  const paused=localStorage.getItem('sora.pauseWallpaper121')==='1';
+  pause.textContent=paused?'استئناف خلفية الفيديو':'إيقاف خلفية الفيديو مؤقتًا';
+  pause.setAttribute('aria-pressed',String(paused));
+ };
+ pause.onclick=()=>{localStorage.setItem('sora.pauseWallpaper121',pause.getAttribute('aria-pressed')==='true'?'0':'1');syncWallpaperMotion123();paint()};
+ if(el('soraWallpaperMedia123') instanceof HTMLVideoElement){paint();wallpaper.append(pause)}
 }
 function slider(parent,name,value,min,max,onChange){let label=txt('label',name+' · '+value);parent.append(label);let input=document.createElement('input');input.type='range';input.min=min;input.max=max;input.value=value;input.oninput=()=>{label.textContent=name+' · '+input.value;onChange(Number(input.value))};parent.append(input);return input}
 function networkSettings(parent){for(const [label,render] of [['فحص البروكسيات',proxyAuditControls],['تحديث قوائم البروكسي',feeds94]]){try{render(parent)}catch(error){console.error('SORA network panel failed:',label,error);const fallback=boxCard(parent);fallback.append(txt('h3',label),txt('p','تعذر تحميل أدوات هذا القسم. بقية خيارات الشبكة متاحة.'));const retry=txt('button','إعادة المحاولة');retry.onclick=()=>settingsPage('network');fallback.append(retry)}}const c=boxCard(parent);c.append(txt('h3','استعادة الاتصال تلقائيًا'),txt('p','يتصل SORA مباشرة أولًا؛ عند تعذر فتح الموقع يختبر خوادم SOCKS5 وHTTP CONNECT متعددة، ثم يحفظ آخر خادم نجح مع الموقع ويبدله عند تعطل الاتصال. لا يلزم VPN مستقل.','setting-note12'));
@@ -864,7 +904,7 @@ function shieldSettings(parent){
  };
  message('refreshStatus');
  const sources=boxCard(parent),additional=txt('button','تفعيل قواعد AdGuard'),sourceStatus=txt('p','');
- sources.append(txt('h3','مصادر الحجب'),txt('p','HaGeZi · النوافذ المنبثقة'),additional,sourceStatus);
+ sources.append(txt('h3','مصادر الحجب'),txt('p','تستهدف قواعد HaGeZi النوافذ المنبثقة. يمكنك تفعيل قواعد AdGuard الإضافية هنا.','setting-note12'),additional,sourceStatus);
  let enabled=false;
  additional.onclick=()=>message(enabled?'disableExtra':'enableExtra');
  window.soraAdExtra123=(active,busy,last,note)=>{
@@ -913,7 +953,7 @@ const c=boxCard(parent);c.append(txt('h3','حماية SORA'),txt('p','حجب ا�
 function performanceSettings(parent){const zoomCard=boxCard(parent),label=txt('label',''),zoomToggle=document.createElement('input');zoomToggle.type='checkbox';zoomToggle.checked=localStorage.getItem('sora.zoom.v111')==='1';label.append(zoomToggle,document.createTextNode(' تكبير الصفحات بالإصبع'));zoomCard.append(label);zoomToggle.onchange=()=>{localStorage.setItem('sora.zoom.v111',zoomToggle.checked?'1':'0');applyPageZoom()};const preview=boxCard(parent),previewToggle=txt('button',''),previewClear=txt('button','حذف صور المعاينات المحفوظة');preview.append(txt('h3','معاينات المواقع'),txt('p','تُجهّز صور للمواقع الظاهرة تدريجياً دون مشاركة جلسات الدخول، وتُحفظ على هذا الجهاز. قد لا تتوفر لبعض المواقع.','setting-note12'));const showPreview=()=>{const enabled=soraPreviewsEnabled();previewToggle.textContent=enabled?'✓ معاينات المواقع مفعّلة':'تفعيل معاينات المواقع';previewToggle.setAttribute('aria-pressed',String(enabled))};previewToggle.onclick=()=>{localStorage.setItem('sora.previews.enabled.v10',soraPreviewsEnabled()?'0':'1');showPreview();render()};previewClear.onclick=()=>{soraPreviewMemory.clear();soraPreviewRetry.clear();try{window.soraClearSiteArt113?.();window.webkit?.messageHandlers?.soraPreview?.postMessage('__clear__')}catch{};render();previewClear.textContent='تم حذف الصور المحفوظة'};preview.append(previewToggle,previewClear);showPreview();const c=boxCard(parent);c.append(txt('h3','توفير الطاقة'));const toggle=document.createElement('button');let reduced=localStorage.getItem('sora.reducedMotion.v86')==='1';const show=()=>{toggle.textContent=reduced?'✓ تقليل حركة الواجهة':'تفعيل تقليل حركة الواجهة';document.documentElement.style.setProperty('--sora-motion',reduced?'0':'1');document.documentElement.classList.toggle('sora-reduce-motion',reduced)};toggle.onclick=()=>{reduced=!reduced;localStorage.setItem('sora.reducedMotion.v86',reduced?'1':'0');show();syncWallpaperMotion123();scheduleResumeFade114()};show();c.append(toggle,txt('p','تخفف الحركة عند التنقل؛ لا تؤثر على تشغيل الفيديو.','setting-note12'));const textCard=boxCard(parent),selection=document.createElement('button');let selectable=localStorage.getItem('sora.textSelection.v97')!=='0';const apply=()=>{document.documentElement.classList.toggle('sora-text-selection',selectable);selection.textContent=selectable?'✓ السماح بتحديد النص ونسخه':'منع تحديد النص';selection.setAttribute('aria-pressed',String(selectable))};textCard.append(txt('h3','تحديد النص'),txt('p','اختر هل تريد تحديد النصوص ونسخها داخل واجهة SORA.','setting-note12'));selection.onclick=()=>{selectable=!selectable;localStorage.setItem('sora.textSelection.v97',selectable?'1':'0');apply()};textCard.append(selection);apply()}
 function sectionSettings98(parent){
  const card=boxCard(parent);
- card.append(txt('h3','ترتيب قوائم الرئيسية'));
+ card.append(txt('h3','ترتيب قوائم الرئيسية'),txt('p','غيّر الاسم مباشرة، واستخدم الأسهم لترتيب الأقسام. الإخفاء يحافظ على المواقع.','setting-note12'));
  const prefs=read('sora.sections.v98',{});
  const sections=getBuckets(true);
  const persist=()=>{
@@ -964,18 +1004,60 @@ function sectionSettings98(parent){
 function manageSettings(parent){const sections=txt('details','','section-fold12');
  sections.append(txt('summary','إدارة القوائم'));parent.append(sections);
  sectionSettings98(sections);
- const c=boxCard(parent);c.append(txt('h3','المواقع'));c.append(txt('p','يمكن تعديل وإخفاء المواقع الأصلية هنا. المواقع التي أضفتها تبقى قابلة للتعديل والحذف من الرئيسية.','setting-note12'));
+ const c=boxCard(parent);c.append(txt('h3','المواقع'));c.append(txt('p','افتح ••• لتعديل موقع أو ترتيبه. اضغط تحديد لاختيار مواقع من عدة أقسام وجمعها في قائمة جديدة دون نقلها من أقسامها.','setting-note12'));
  let buckets=[];try{buckets=getBuckets(true)}catch{}const sel=document.createElement('select');sel.style.cssText='width:100%;padding:12px;background:#28232a;color:white;border:1px solid #ffffff48;border-radius:12px';
  const info=txt('button','تحديث أسماء وصور القسم'),result=txt('p','');c.append(info,result);info.onclick=async()=>{const idx=Number(sel.value)||0;info.disabled=true;result.textContent='جارٍ قراءة بيانات المواقع…';const urls=buckets[idx].items.map(e=>e.url);await refresh94(urls);buckets=getBuckets(true);show();info.disabled=false;result.textContent='بيانات متاحة لـ '+urls.filter(u=>meta94[u]?.time).length+' من '+urls.length+' · احتفظنا بالأسماء اليدوية.'};
  buckets.forEach((b,i)=>{let o=document.createElement('option');o.value=i;o.textContent=b.label;sel.append(o)});c.append(sel);const list=document.createElement('div');c.append(list);
+ const batch=txt('div','','batch121'),choose=txt('button','تحديد'),allBtn=txt('button','تحديد الكل'),create=txt('button','إنشاء قائمة'),count=txt('span','');
+ const picked=new Set();
+ let selecting=false;
+ batch.append(choose,allBtn,create,count);list.before(batch);
+ function syncBatch(){
+  choose.textContent=selecting?'إلغاء':'تحديد';
+  allBtn.hidden=create.hidden=!selecting;
+  create.disabled=!picked.size;
+  count.textContent=selecting?String(picked.size):'';
+ }
+ choose.onclick=()=>{selecting=!selecting;picked.clear();show()};
+ create.onclick=()=>{
+  if(!picked.size)return;
+  const name=prompt('اسم القائمة الجديدة')?.trim().slice(0,55);
+  if(!name)return;
+  const prefs=read('sora.sections.v98',{});
+  (prefs.custom??=[]).push({id:'list98-'+Date.now(),name,urls:[...picked]});
+  if(!save('sora.sections.v98',prefs))return;
+  render();settingsPage('manage');
+  const section=el('sora86SettingsBody').querySelector('.section-fold12');
+  section.open=true;section.scrollIntoView({block:'start'});
+ };
  const hiddenKey='sora.hiddenSites.v86',orderKey='sora.siteOrder.v86';
  const hidden=()=>{try{return JSON.parse(localStorage.getItem(hiddenKey)||'[]')}catch{return []}};
  function show(){list.replaceChildren();const b=buckets[Number(sel.value)||0];if(!b)return;
- const all=b.items.filter(e=>(e.name+' '+e.host).toLowerCase().includes(filterSites.value.trim().toLowerCase()));if(!all.length)list.append(txt('p','ما فيه مواقع مطابقة'));for(const e of all){let row=document.createElement('div');row.style.cssText='padding:12px 0;border-bottom:1px solid #ffffff1b';const head=txt('div','','logo94');head.append(iconFor(e.name,e.url),txt('strong',e.name));if(e.ar)head.append(txt('em','عربي','arab94'));row.append(head,txt('p',e.host));const actions=document.createElement('div');actions.style.cssText='display:flex;flex-wrap:wrap;gap:5px';
+ const all=b.items.filter(e=>(e.name+' '+e.host).toLowerCase().includes(filterSites.value.trim().toLowerCase()));syncBatch();
+ allBtn.onclick=()=>{for(const e of all)picked.add(e.url);show()};
+ if(!all.length)list.append(txt('p','ما فيه مواقع مطابقة'));for(const e of all){let row=document.createElement('div');row.style.cssText='padding:12px 0;border-bottom:1px solid #ffffff1b';const head=txt('div','','logo94');head.append(iconFor(e.name,e.url),txt('strong',e.name));if(e.ar)head.append(txt('em','عربي','arab94'));row.className='site121';
+ const nameBox=txt('div','','siteName121');
+ nameBox.append(head,txt('small',e.host));row.append(nameBox);
+ if(selecting){
+  const check=document.createElement('input');check.type='checkbox';check.checked=picked.has(e.url);
+  check.setAttribute('aria-label',e.name);
+  check.onchange=()=>{if(check.checked)picked.add(e.url);else picked.delete(e.url);syncBatch();show()};
+  row.append(check);row.onclick=ev=>{if(ev.target!==check)check.click()};list.append(row);continue;
+ }const actions=document.createElement('div');actions.style.cssText='display:flex;flex-wrap:wrap;gap:5px';
  const edit=txt('button','تعديل');edit.onclick=()=>{try{setTab86("home");el('status').textContent='';editing={...e,personal:e.personal};el('name').value=e.name;el('url').value=e.url;el('formPanel').hidden=false;el('cancelEdit').hidden=false;el('saveBtn').textContent='حفظ التعديل';el('formPanel').scrollIntoView({behavior:'smooth'})}catch{}};
  const hide=txt('button',hidden().includes(e.id)?'إظهار':'إخفاء');hide.onclick=()=>{let x=hidden();x=x.includes(e.id)?x.filter(id=>id!==e.id):[...x,e.id];localStorage.setItem(hiddenKey,JSON.stringify(x));render();show()};
  const up=txt('button','↑');up.onclick=()=>reorder(e,-1);const down=txt('button','↓');down.onclick=()=>reorder(e,1);
- actions.append(edit,hide,up,down);row.append(actions);list.append(row)}}
+ up.setAttribute('aria-label','تحريك لأعلى');down.setAttribute('aria-label','تحريك لأسفل');
+ const more=txt('button','•••','more121');more.setAttribute('aria-label','خيارات '+e.name);
+ if(hidden().includes(e.id))nameBox.append(txt('small',' · مخفي'));
+ more.setAttribute('aria-expanded','false');actions.hidden=true;
+ more.onclick=()=>{
+  const open=actions.hidden;
+  for(const btn of list.querySelectorAll('.more121[aria-expanded=true]')){btn.setAttribute('aria-expanded','false');btn.nextElementSibling.hidden=true}
+  actions.hidden=!open;more.setAttribute('aria-expanded',String(open));
+  if(open&&!reducedMotion())actions.animate([{opacity:0,transform:'translateY(-5px)'},{opacity:1,transform:'none'}],{duration:165});
+ };
+ actions.append(edit,hide,up,down);row.append(more,actions);list.append(row)}}
  function reorder(e,offset){let order;try{order=JSON.parse(localStorage.getItem(orderKey)||'{}')}catch{order={}}const b=buckets[Number(sel.value)||0],ids=b.items.map(x=>x.id),current=(order[b.id]||ids).filter(id=>ids.includes(id));for(const id of ids)if(!current.includes(id))current.push(id);let i=current.indexOf(e.id),j=Math.max(0,Math.min(current.length-1,i+offset));[current[i],current[j]]=[current[j],current[i]];order[b.id]=current;localStorage.setItem(orderKey,JSON.stringify(order));render();buckets=getBuckets(true);show()}
  const filterSites=document.createElement('input');
  filterSites.type='search';filterSites.placeholder='بحث في هذا القسم';filterSites.className='filter12';
