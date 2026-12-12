@@ -1,8 +1,8 @@
-name: Build SORA 12.1 IPA
+name: Build SORA 13.0 IPA
 on:
   workflow_dispatch:
   push:
-    branches: [codex/sora-12.1]
+    branches: [codex/sora-13.0]
 permissions:
   contents: read
 jobs:
@@ -18,7 +18,7 @@ jobs:
           cp sora-10.7-overrides/sora86.css SORA-iOS-Xcode-Project/SORAPlayer/Resources/
           cp sora-10.8-overrides/browser.js SORA-iOS-Xcode-Project/SORAPlayer/Resources/
           cp sora-10.8-overrides/PlayerHostView.swift sora-10.8-overrides/SORAPlayerApp.swift SORA-iOS-Xcode-Project/SORAPlayer/
-          sed -i '' 's/MARKETING_VERSION = 10.3/MARKETING_VERSION = 12.1/g; s/CURRENT_PROJECT_VERSION = 1003/CURRENT_PROJECT_VERSION = 1201/g' SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj/project.pbxproj
+          sed -i '' 's/MARKETING_VERSION = 10.3/MARKETING_VERSION = 13.0/g; s/CURRENT_PROJECT_VERSION = 1003/CURRENT_PROJECT_VERSION = 1300/g' SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj/project.pbxproj
           node --check SORA-iOS-Xcode-Project/SORAPlayer/Resources/browser.js
           node --check SORA-iOS-Xcode-Project/SORAPlayer/Resources/sora86.js
       - name: Build unsigned iPhone app
@@ -29,16 +29,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/SORA-Payload/Payload"
           cp -R "$RUNNER_TEMP/SORA-DerivedData/Build/Products/Release-iphoneos/SORAPlayer.app" "$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app"
           plist="$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 12.1' "$plist"
-          /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 1201' "$plist"
-          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = '12.1'
-          test "$(plutil -extract CFBundleVersion raw "$plist")" = '1201'
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 13.0' "$plist"
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 1300' "$plist"
+          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = '13.0'
+          test "$(plutil -extract CFBundleVersion raw "$plist")" = '1300'
           cd "$RUNNER_TEMP/SORA-Payload"
-          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-12.1-unsigned.ipa" Payload
+          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-13.0-unsigned.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: SORA-12.1-unsigned-IPA
-          path: SORA-12.1-unsigned.ipa
+          name: SORA-13.0-unsigned-IPA
+          path: SORA-13.0-unsigned.ipa
           if-no-files-found: error
 
       - name: Launch the simulator build
@@ -117,6 +117,13 @@ jobs:
               await page.waitForSelector('.sora-search-result');
               assert.equal(await page.locator('.sora-search-result').first().innerText(),'Moonrise');
               await page.evaluate(()=>{
+                const item={url:'https://example.org/episode/1',title:'Moonrise 1'};
+                window.soraRecordEpisode(item);
+                window.soraEpisodeImage(item.url,'data:image/jpeg;base64,AA==','frame');
+                window.soraRecordEpisode({...item,coverType:'episode',image:'https://example.org/still.jpg'});
+                window.soraEpisodeImage(item.url,'data:image/jpeg;base64,AQ==','frame');
+                const cover=JSON.parse(localStorage.getItem('sora.episodes.v86'))[0];
+                if(cover.image!=='https://example.org/still.jpg'||!cover.frame13)throw Error('Art priority');
                 for(const n of [1,2]){
                   const url='https://example.org/episode/'+n;
                   window.soraRecordEpisode({url,title:'Moonrise '+n});
@@ -140,6 +147,13 @@ jobs:
               assert.equal(await page.locator('.sora-settings-list>button:visible').count(),1);
               await page.fill('#sora86SettingsBody .filter12','');
               await shot('preferences');
+              await page.getByText('أوضاع العرض',{exact:true}).first().tap();
+              await page.waitForSelector('.fields13');
+              await tap('.presets13 button:last-child');
+              assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('sora.display.13'))[1]),115);
+              await tap('.presets13 button');
+              await shot('sizes');
+              await tap('.sora-section-header button');
               for(const title of ['المظهر والخلفية','الاتصال والبروكسي','حجب الإعلانات','إدارة المواقع','الأداء وإمكانية الوصول','ستوديو المشغّل']){
                 await page.getByText(title,{exact:true}).first().tap();
                 await page.waitForTimeout(300);
@@ -199,6 +213,13 @@ jobs:
                   assert.equal(await page.locator('.sora-section-header').count(),0);
                 }else await tap('.sora-section-header button');
               }
+              for(const name of ['home','recent','search','settings']){
+                if(!await page.locator('[data-tab="'+name+'"]').count())continue;
+                await tab(name);
+                await page.waitForTimeout(270);
+                await shot('wide-'+name);
+                assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));
+              }
               assert.deepEqual(errors,[]);
               const player=await browser.newPage({viewport:{width:393,height:852},hasTouch:true,isMobile:true});
               player.setDefaultTimeout(5000);
@@ -224,6 +245,34 @@ jobs:
               await player.screenshot({path:process.env.RUNNER_TEMP+'/views/player.png'});
               await player.locator('#sora55-player [data-sora-control="play"]').tap();
               await player.waitForFunction(()=>document.querySelector('video').paused);
+              await player.locator('#sora55-player [data-sora-control="play"]').tap();
+              await player.waitForFunction(()=>!document.querySelector('video').paused);
+              await player.evaluate(async()=>{
+                const v=document.querySelector('video');
+                const delay=ms=>new Promise(r=>setTimeout(r,ms));
+                let rate=1.25,pos=100;
+                // MediaStream cannot change rate or seek. Simulate only its media properties.
+                Object.defineProperties(v,{playbackRate:{get:()=>rate,set:n=>rate=n},currentTime:{get:()=>pos,set:n=>pos=n},duration:{value:900}});
+                function emit(kind,x=70,y=100){
+                  const e=new Event('touch'+kind,{bubbles:true,cancelable:true});
+                  Object.defineProperty(e,'touches',{value:kind==='end'?[]:[{clientX:x,clientY:y}]});
+                  v.dispatchEvent(e);
+                }
+                emit('start');await delay(370);
+                if(rate!==2)throw Error('hold '+rate);
+                emit('end');if(rate!==1.25)throw Error('release');
+                emit('start');await delay(370);emit('move',70,152);emit('end');
+                if(rate!==2)throw Error('lock');
+                emit('start');await delay(370);
+                if(rate!==2)throw Error('early unlock');
+                emit('end');if(rate!==1.25)throw Error('unlock');
+                for(let i=0;i<4;i++){emit('start',335);emit('end',335)}
+                if(pos!==120||!document.querySelector('[data-seek-feedback="20"]'))throw Error('seek '+pos);
+                emit('start');emit('end');emit('start');emit('end');
+                if(pos!==110)throw Error('reverse seek');
+                await delay(850);if(document.querySelector('[data-seek-feedback]'))throw Error('fade');
+              });
+              console.log('Gesture controls passed');
               await player.evaluate(()=>window.soraUseOriginal90());
               await player.waitForSelector('#sora55-player',{state:'hidden'});
               console.log('Player overlay, playback and handoff verified');
