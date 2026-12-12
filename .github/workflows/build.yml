@@ -1,8 +1,8 @@
-name: Build SORA 11.5 IPA
+name: Build SORA 12.0 IPA
 on:
   workflow_dispatch:
   push:
-    branches: [codex/sora-11.5]
+    branches: [codex/sora-12.0]
 permissions:
   contents: read
 jobs:
@@ -18,7 +18,7 @@ jobs:
           cp sora-10.7-overrides/sora86.css SORA-iOS-Xcode-Project/SORAPlayer/Resources/
           cp sora-10.8-overrides/browser.js SORA-iOS-Xcode-Project/SORAPlayer/Resources/
           cp sora-10.8-overrides/PlayerHostView.swift sora-10.8-overrides/SORAPlayerApp.swift SORA-iOS-Xcode-Project/SORAPlayer/
-          sed -i '' 's/MARKETING_VERSION = 10.3/MARKETING_VERSION = 11.5/g; s/CURRENT_PROJECT_VERSION = 1003/CURRENT_PROJECT_VERSION = 1108/g' SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj/project.pbxproj
+          sed -i '' 's/MARKETING_VERSION = 10.3/MARKETING_VERSION = 12.0/g; s/CURRENT_PROJECT_VERSION = 1003/CURRENT_PROJECT_VERSION = 1200/g' SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj/project.pbxproj
           node --check SORA-iOS-Xcode-Project/SORAPlayer/Resources/browser.js
           node --check SORA-iOS-Xcode-Project/SORAPlayer/Resources/sora86.js
       - name: Build unsigned iPhone app
@@ -29,9 +29,118 @@ jobs:
           mkdir -p "$RUNNER_TEMP/SORA-Payload/Payload"
           cp -R "$RUNNER_TEMP/SORA-DerivedData/Build/Products/Release-iphoneos/SORAPlayer.app" "$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app"
           cd "$RUNNER_TEMP/SORA-Payload"
-          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-11.5-unsigned.ipa" Payload
+          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-12.0-unsigned.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: SORA-11.5-unsigned-IPA
-          path: SORA-11.5-unsigned.ipa
+          name: SORA-12.0-unsigned-IPA
+          path: SORA-12.0-unsigned.ipa
           if-no-files-found: error
+
+      - name: Launch the simulator build
+        timeout-minutes: 8
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if d["name"].startswith("iPhone")))')
+          xcrun simctl boot "$device" || xcrun simctl bootstatus "$device" -b
+          xcodebuild -project SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj -scheme SORAPlayer -configuration Debug -sdk iphonesimulator -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/Sim" CODE_SIGNING_ALLOWED=NO build
+          app="$RUNNER_TEMP/Sim/Build/Products/Debug-iphonesimulator/SORAPlayer.app"
+          xcrun simctl install "$device" "$app"
+          bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          xcrun simctl launch "$device" "$bundle"
+          sleep 6
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/simulator.png"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SORA-simulator
+          path: ${{ runner.temp }}/simulator.png
+  shell-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exercise the bundled shell with local fixtures
+        run: |
+          mkdir -p "$RUNNER_TEMP/views"
+          cp sora-10.4-overrides/sora86.js sora-10.6-overrides/index.html sora-10.7-overrides/sora86.css sora-10.8-overrides/browser.js "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          npm install --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
+          node <<'JS'
+          const { chromium } = require('playwright-core');
+          const assert = require('node:assert/strict');
+          (async () => {
+            const browser = await chromium.launch({channel:'chrome'});
+            try {
+              const page = await browser.newPage({viewport:{width:393,height:852},hasTouch:true,isMobile:true});
+              const errors = [];
+              page.on('pageerror', error => {console.log(error.message);errors.push(error.message)});
+              page.setDefaultTimeout(5000);
+              await page.addInitScript(() => {
+                window.webkit = {messageHandlers:{soraOpen:{postMessage:url=>window.openedSite=url}}};
+                window.fetch = async () => new Response('<form action="/search"><input name="q" type="search"></form><main><a href="/series/2"><img data-original="/2.jpg">Moonrise</a></main>');
+              });
+              await page.route('https://**',route=>route.abort());
+              await page.goto('file://'+process.cwd()+'/index.html');
+              const tap = selector=>page.locator(selector).first().tap();
+              const tab = name=>tap('[data-tab="'+name+'"]');
+              const shot = name=>page.screenshot({path:process.env.RUNNER_TEMP+'/views/'+name+'.png'});
+              assert.equal(await page.getAttribute('body','data-page'),'home');
+              await shot('home');
+              await tap('#toggle');
+              await page.fill('#url','https://example.org/');
+              await tap('#saveBtn');
+              await tap('#personal .managed-row .site');
+              assert.equal(await page.evaluate(()=>window.openedSite),'https://example.org/');
+              await tab('search');
+              await page.fill('#search94 input','Moonrise');
+              await tap('#search94 button');
+              await tab('recent');
+              await tab('search');
+              await page.waitForSelector('#results94');
+              console.log('Search matches',await page.locator('.sora-search-result').count());
+              await page.evaluate(()=>{
+                for(const n of [1,2]){
+                  const url='https://example.org/episode/'+n;
+                  window.soraRecordEpisode({url,title:'Moonrise '+n});
+                  window.soraRecordProgress(url,80,900);
+                }
+              });
+              await page.reload();
+              await page.waitForSelector('.sora-resume-play');
+              await tap('.sora-resume-play');
+              assert.match(await page.evaluate(()=>window.openedSite),/episode/);
+              await tab('settings');
+              for(const title of ['المظهر والخلفية','الاتصال والبروكسي','حجب الإعلانات','إدارة المواقع','الأداء وإمكانية الوصول','ستوديو المشغّل']){
+                await page.getByText(title,{exact:true}).first().tap();
+                await page.waitForTimeout(300);
+                assert.equal(await page.getByText('تعذر فتح هذا القسم').count(),0);
+                console.log(title,await page.evaluate(()=>[document.body.scrollHeight,document.body.scrollWidth]));
+                if(title==='الاتصال والبروكسي'){
+                  await tap('.help12');
+                  await page.waitForSelector('#settingHint12');
+                  await shot('help');
+                  await page.keyboard.press('Escape');
+                }
+                if(title==='ستوديو المشغّل'){
+                  for(const context of ['inline','full']){
+                    for(const orientation of ['Landscape','Portrait']){
+                      await tap('[data-part="'+context+'"]');
+                      await tap('[data-part="'+orientation+'"]');
+                      assert.equal(await page.getAttribute('.sora-studio-stage','data-mode'),context+orientation);
+                      await shot(context+orientation);
+                    }
+                  }
+                  await tab('home');
+                  await tab('settings');
+                  assert.equal(await page.getAttribute('.sora-studio-stage','data-mode'),'fullPortrait');
+                  await page.setViewportSize({width:852,height:393});
+                  await shot('wide');
+                }
+                await tap('.sora-section-header button');
+              }
+              assert.deepEqual(errors,[]);
+            } finally {await browser.close()}
+          })();
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SORA-shell-check
+          path: ${{ runner.temp }}/views
