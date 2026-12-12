@@ -919,3 +919,21 @@ body .sora-search-result img {flex:none;width:46px;height:63px;object-fit:cover;
 body .sora-recent-card {border-radius:15px;overflow:hidden}
 body .sora-recent-details {padding:8px 10px}
 body .sora-recent-action {min-width:40px;min-height:40px}
+
+body .catalog-tools12 {display:flex;align-items:center;gap:8px;margin:14px 0 9px}
+body .catalog-tools12 #soraJump {flex:1;min-width:0;margin:0;min-height:42px;height:42px;font-size:14px}
+body .catalog-tools12 #healthRefresh {flex:none;min-height:42px;margin:0;border-radius:12px}
+body #allView .sora-source-catalog .section-head {margin:13px 0 7px;gap:7px}
+body #allView .sora-source-catalog .section-head h2 {font-size:17px}
+#allView.sora-settings-drag>#soraSiteView {transform:translate3d(var(--sora-back-shift,0px),0,0)}
+body .sora-settings-back-preview.site-preview12 {background:#101119;direction:rtl}
+body .site-preview12 .sora-source-catalog {display:block!important}
+body .site-preview12 .sora-resume:not([hidden]) {display:block!important}
+body .site-preview12 .managed-row {pointer-events:none}
+body .sora-tabs button,body #sora86Settings button {-webkit-tap-highlight-color:transparent}
+body #sora86Settings .sora-settings-list {gap:0}
+body #sora86Settings .sora-settings-card:not(.sora-studio) button+button {margin-inline-start:4px}
+body .sora-resume-button .sora-resume-labels {width:100%}
+body .sora-resume-button .sora-resume-actions {gap:7px}
+body .sora-resume-button .sora-resume-actions .sora-resume-save {border-radius:50%;width:44px;height:44px;padding:0}
+body .sora-activity {bottom:calc(82px + env(safe-area-inset-bottom));min-height:34px}
