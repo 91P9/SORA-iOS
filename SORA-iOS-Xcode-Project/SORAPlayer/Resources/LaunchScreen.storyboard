@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23094" targetRuntime="iOS.CocoaTouch" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" initialViewController="VC1">
+<device id="retina6_12" orientation="portrait" appearance="dark"/>
+<dependencies><deployment identifier="iOS"/><plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23084"/><capability name="Safe area layout guides" minToolsVersion="9.0"/></dependencies>
+<scenes><scene sceneID="SC1"><objects><viewController id="VC1" sceneMemberID="viewController"><view key="view" contentMode="scaleToFill" id="VW1"><rect key="frame" x="0.0" y="0.0" width="393" height="852"/><autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/><viewLayoutGuide key="safeArea" id="SA1"/><color key="backgroundColor" red="0.0627" green="0.0627" blue="0.0941" alpha="1" colorSpace="custom" customColorSpace="sRGB"/></view></viewController><placeholder placeholderIdentifier="IBFirstResponder" id="FR1" sceneMemberID="firstResponder"/></objects></scene></scenes></document>
