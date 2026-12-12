@@ -218,7 +218,8 @@ jobs:
                 await tab(name);
                 await page.waitForTimeout(270);
                 await shot('wide-'+name);
-                assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));
+                assert.equal(await page.evaluate(()=>document.body.classList.contains('sora-keyboard-open')),false);
+                assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1),name+' overflow');
               }
               assert.deepEqual(errors,[]);
               const player=await browser.newPage({viewport:{width:393,height:852},hasTouch:true,isMobile:true});
