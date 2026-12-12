@@ -120,6 +120,9 @@ jobs:
               });
               await page.reload();
               await page.waitForSelector('.sora-resume-play');
+              await page.waitForTimeout(400);
+              await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+              await shot('resume');
               await page.locator('.sora-resume-button').scrollIntoViewIfNeeded();
               const bounds=await page.locator('.sora-resume-button').boundingBox();
               await drag(285,95,bounds.y+35);
