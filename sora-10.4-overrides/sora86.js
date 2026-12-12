@@ -86,7 +86,16 @@ window.soraRecordEpisode=entry=>{
  if(retain||old?.remoteImage===remoteImage&&old?.coverType==='episode'&&old.image?.startsWith('data:'))image=old.image;
  const item={...old,url,title,image,remoteImage,host,date:Date.now(),coverType:retain?old.coverType:entry.coverType||''};
  if(episodeCover&&old?.coverType==='frame')item.frame13=old.image;
- episodes=old?episodes.map(e=>e===old?item:e):[item,...episodes].slice(0,30);saveEpisodes();
+ // Browsing previews must not evict the user's ongoing episodes.
+ if(old)episodes=episodes.map(e=>e===old?item:e);
+ else{
+  episodes.unshift(item);
+  if(episodes.length>30){
+   const disposable=episodes.findLastIndex((e,i)=>i>0&&!(e.position>=1));
+   episodes.splice(disposable>0?disposable:30,1);
+  }
+ }
+ saveEpisodes();
  const fi=favoriteEpisodes.findIndex(e=>e.url===url);if(fi>=0){favoriteEpisodes[fi]={...favoriteEpisodes[fi],title,host,image:image||favoriteEpisodes[fi].image,remoteImage:item.remoteImage,coverType:item.coverType};persistFavoriteEpisodes()}
  renderEpisodes();renderFavoriteEpisodes();
 };
@@ -110,13 +119,15 @@ window.soraRecordProgress = (url, position, duration) => {
   item=episodes.find(episode=>episode.url===url);
  }
  if (!item || !Number.isFinite(position) || !Number.isFinite(duration) || duration <= 0) return;
+ const firstPlay=episodes[0]!==item||!item.position;
+ delete item.hidden14;item.date=Date.now();
  item.position = Math.max(0, Math.min(position, duration));
  item.duration = duration;
  if(!resumeSelected||item.url!==lastPlaying12)resumeSelected=url;
  lastPlaying12=url;
  episodes = [item, ...episodes.filter(episode => episode !== item)];
  saveEpisodes();
- renderResume();
+ if(firstPlay)renderEpisodes();else renderResume();
 };
 
 const unavailableArt=new Set();
@@ -149,7 +160,7 @@ function makeEpisodeThumb(button,episode){
  if(!source){fallback();return}
  const image=new Image();
  image.alt='';image.loading='lazy';image.decoding='async';
- image.onerror=()=>{rejectEpisodeArt(source);image.remove();fallback()};
+ image.onerror=()=>{rejectEpisodeArt(source);const alternative=episodeArt(episode);if(alternative&&alternative!==source&&image.getAttribute('src')!==alternative){image.src=alternative;return}image.remove();fallback()};
  image.src=source;button.append(image);
 }
 
@@ -194,6 +205,9 @@ function showRecentReel114(list,current,select){
   tile.setAttribute('aria-label',episodeTitle121(episode.title,episode.url));
   tile.setAttribute('aria-current',index===current?'true':'false');
   makeEpisodeThumb(tile,episode);
+  const bar=document.createElement('progress');
+  bar.max=episode.duration;bar.value=episode.position;bar.setAttribute('aria-hidden','true');
+  tile.append(bar);
   tile.onclick=()=>select(index,index>current?1:-1,true);
   shelf.append(tile);
  }
@@ -257,7 +271,7 @@ function attachResumePan114(card,move,previewArt){
 function renderResume() {
  const section = el('soraResume');
  if (!section) return;
- const list = episodes.filter(item=>item.position>=1 && item.duration>0).slice(0,6);
+ const list = episodes.filter(item=>!item.hidden14 && item.position>=1 && item.duration>0).slice(0,6);
  section.hidden = !list.length;
  if (!list.length) { section.replaceChildren(); resumeSelected=''; return }
  const current = Math.max(0,list.findIndex(item=>item.url===resumeSelected));
@@ -265,6 +279,8 @@ function renderResume() {
  resumeSelected = episode.url;
  const series=list.map(item=>item.url).join('\u001f');
  if (section.firstElementChild?.dataset.url===episode.url && section.dataset.series===series) {
+  const mini=section.querySelector('.sora-watch-tile[aria-current=true] progress');
+  if(mini){mini.max=episode.duration;mini.value=episode.position}
   section.querySelector('progress').max=episode.duration;section.querySelector('progress').value=episode.position;
   section.querySelector('.sora-resume-meta').textContent=remainingTime(episode);
   section.querySelector('.sora-resume-play').textContent=episode.duration-episode.position<=8?'↻  إعادة':'▶  أكمل';
@@ -321,7 +337,8 @@ function renderResume() {
    episodes=episodes.filter(item=>item.url!==episode.url);
    saveEpisodes();renderEpisodes();
   };
-  if(!window.soraPlayerUI112.native(more,[{title:'حذف من آخر مشاهدة',icon:'trash',destructive:true,action:remove}]))remove();
+  const hide=()=>{episode.hidden14=true;saveEpisodes();renderResume()};
+  if(!window.soraPlayerUI112.native(more,[{title:'إخفاء من أكمل المشاهدة',icon:'eye.slash',action:hide},{title:'حذف من آخر مشاهدة',icon:'trash',destructive:true,action:remove}])&&confirm('إخفاء من أكمل المشاهدة مع حفظ التقدم؟'))hide();
  };
  updateSaved();actions.append(play,save,more);info.append(actions);
  const image=episodeArt(episode);
@@ -762,7 +779,7 @@ function densitySettings13(parent){
  modes.forEach(([name,arr])=>{const btn=txt('button',name);btn.onclick=()=>{values=arr.slice();paint();save(densityKey13,values);haptic()};presets.append(btn)});
  specs13.forEach(([name,min,max],i)=>{
   const label=txt('label',''),input=document.createElement('input');
-  input.type='range';input.min=min;input.max=max;input.setAttribute('aria-label',name);
+  input.type='range';input.setAttribute('aria-label',name);input.min=min;input.max=max;
   input.oninput=()=>{values[i]=Number(input.value);paint()};
   input.onchange=()=>save(densityKey13,values);
   label.append(txt('span',name),input);fields.append(label);
@@ -806,7 +823,7 @@ function setWallpaper123(entry){
 }
 function wallpaperElement123(entry){
  const node=document.createElement(entry.video?'video':'img');
- if(entry.video){node.defaultMuted=true;node.muted=true;node.loop=true;node.playsInline=true;node.preload='auto';node.disablePictureInPicture=true}
+ if(entry.video){node.setAttribute('playsinline','');node.setAttribute('muted','');node.defaultMuted=true;node.muted=true;node.loop=true;node.playsInline=true;node.preload='auto';node.disablePictureInPicture=true}
  node.src=entry.url;
  return node;
 }
@@ -815,10 +832,11 @@ function syncWallpaperMotion123(){
  if(!(node instanceof HTMLVideoElement))return;
  if(!document.hidden&&!reducedMotion()&&localStorage.getItem('sora.pauseWallpaper121')==='1'){node.pause();return}
  if(document.hidden||reducedMotion()){node.pause();if(!document.hidden&&node.readyState>=1)node.currentTime=0}
- else node.play().catch(()=>{});
+ else if(node.paused)node.play().catch(()=>{if(node.isConnected&&!document.hidden&&node.paused)wallpaperStatusHandler123?.('المس الشاشة لتشغيل الخلفية')});
 }
 document.addEventListener('visibilitychange',syncWallpaperMotion123);
 addEventListener('pageshow',syncWallpaperMotion123);
+addEventListener('focus',syncWallpaperMotion123);
 document.addEventListener('pointerup',()=>{
  const media=el('soraWallpaperMedia123');
  if(media instanceof HTMLVideoElement&&media.paused&&!reducedMotion())syncWallpaperMotion123();
@@ -845,6 +863,7 @@ window.soraWallpaperPart123=(id,mime,preview,first,last,chunk)=>{
 };
 window.soraWallpaperSaved123=()=>{
  if(!wallpaperPreview123)return;
+ if(wallpaperPreview123.video)localStorage.removeItem('sora.pauseWallpaper121');
  const entry=wallpaperPreview123;wallpaperPreview123=null;
  localStorage.removeItem(photoKey);localStorage.removeItem(photoKey+'.still');photo='';
  setWallpaper123(entry);themeApply();
@@ -935,7 +954,7 @@ function themeSettings(parent){
  pause.onclick=()=>{localStorage.setItem('sora.pauseWallpaper121',pause.getAttribute('aria-pressed')==='true'?'0':'1');syncWallpaperMotion123();paint()};
  if(el('soraWallpaperMedia123') instanceof HTMLVideoElement){paint();wallpaper.append(pause)}
 }
-function slider(parent,name,value,min,max,onChange){let label=txt('label',name+' · '+value);parent.append(label);let input=document.createElement('input');input.type='range';input.min=min;input.max=max;input.value=value;input.oninput=()=>{label.textContent=name+' · '+input.value;onChange(Number(input.value))};parent.append(input);return input}
+function slider(parent,name,value,min,max,onChange){let label=txt('label',name+' · '+value);parent.append(label);let input=document.createElement('input');input.type='range';input.setAttribute('aria-label',name);input.min=min;input.max=max;input.value=value;input.oninput=()=>{label.textContent=name+' · '+input.value;onChange(Number(input.value))};parent.append(input);return input}
 function networkSettings(parent){for(const [label,render] of [['فحص البروكسيات',proxyAuditControls],['تحديث قوائم البروكسي',feeds94]]){try{render(parent)}catch(error){console.error('SORA network panel failed:',label,error);const fallback=boxCard(parent);fallback.append(txt('h3',label),txt('p','تعذر تحميل أدوات هذا القسم. بقية خيارات الشبكة متاحة.'));const retry=txt('button','إعادة المحاولة');retry.onclick=()=>settingsPage('network');fallback.append(retry)}}const c=boxCard(parent);c.append(txt('h3','استعادة الاتصال تلقائيًا'),txt('p','يتصل SORA مباشرة أولًا؛ عند تعذر فتح الموقع يختبر خوادم SOCKS5 وHTTP CONNECT متعددة، ثم يحفظ آخر خادم نجح مع الموقع ويبدله عند تعطل الاتصال. لا يلزم VPN مستقل.','setting-note12'));
  const status=txt('p',el('proxyStatus')?.textContent||'اتصال مباشر','status');status.id='sora86NetworkStatus';c.append(status);
  const refresh=txt('button','تجديد حالة المواقع');refresh.onclick=()=>{el('healthRefresh')?.click();status.textContent=el('proxyStatus')?.textContent||status.textContent};c.append(refresh);
@@ -949,12 +968,12 @@ function shieldSettings(parent){
  updateStatus.setAttribute('role','status');
  updateCard.append(update,updateStatus);
  function message(action){window.webkit?.messageHandlers?.soraBlocklist?.postMessage({action})}
- update.onclick=()=>message('refresh');
+ update.onclick=()=>{if(window.webkit?.messageHandlers?.soraBlocklist){update.disabled=true;message('refresh')}else updateStatus.textContent='التحديث متاح داخل سورا'};
  window.soraAdRefresh112=(state,last)=>{
   if(!updateCard.isConnected)return;
   update.disabled=state==='loading';
   updateStatus.textContent=state==='loading'?'جارٍ التحديث…':state==='failed'?'تعذّر التحديث. تعمل القائمة الحالية.':
-   last?'آخر تحديث: '+new Date(last*1000).toLocaleDateString('ar-SA'):'';
+   last?'آخر تحديث · '+new Date(last*1000).toLocaleString('ar-SA',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'لم تُحدّث القواعد بعد';
  };
  message('refreshStatus');
  const sources=boxCard(parent),additional=txt('button','تفعيل قواعد AdGuard'),sourceStatus=txt('p','');
@@ -1088,7 +1107,10 @@ function manageSettings(parent){const sections=txt('details','','section-fold12'
  const hidden=()=>{try{return JSON.parse(localStorage.getItem(hiddenKey)||'[]')}catch{return []}};
  function show(){list.replaceChildren();const b=buckets[Number(sel.value)||0];if(!b)return;
  const all=b.items.filter(e=>(e.name+' '+e.host).toLowerCase().includes(filterSites.value.trim().toLowerCase()));syncBatch();
- allBtn.onclick=()=>{for(const e of all)picked.add(e.url);show()};
+ const complete=all.length>0&&all.every(e=>picked.has(e.url));
+ allBtn.disabled=!all.length;
+ allBtn.textContent=complete?'إلغاء تحديد القسم':'تحديد الكل';
+ allBtn.onclick=()=>{for(const e of all)complete?picked.delete(e.url):picked.add(e.url);show()};
  if(!all.length)list.append(txt('p','ما فيه مواقع مطابقة'));for(const e of all){let row=document.createElement('div');row.style.cssText='padding:12px 0;border-bottom:1px solid #ffffff1b';const head=txt('div','','logo94');head.append(iconFor(e.name,e.url),txt('strong',e.name));if(e.ar)head.append(txt('em','عربي','arab94'));row.className='site121';
  const nameBox=txt('div','','siteName121');
  nameBox.append(head,txt('small',e.host));row.append(nameBox);
@@ -1747,7 +1769,8 @@ async function search94(query) {
      poster.alt = '';
      poster.loading = 'lazy';
      poster.referrerPolicy = 'no-referrer';
-     poster.onerror = () => poster.remove();
+     poster.decoding='async';
+     poster.onerror = () => {poster.remove();result.classList.add('missing14')};
      result.append(poster);
     }
     result.append(node('span','',title));
@@ -1830,6 +1853,7 @@ function proxyAuditControls(parent){
  const card=node('div','sora-settings-card');
  const start=make('button','فحص سريع'),full=make('button','فحص كامل'),cancel=make('button','إيقاف');
  const status=make('p',''), counts=make('p','');
+ const meter=make('progress','');meter.className='audit14';meter.setAttribute('aria-label','تقدم الفحص');
  status.setAttribute('role','status');
  function post(action){
   try{window.webkit.messageHandlers.soraProxyAudit.postMessage({action})}
@@ -1844,6 +1868,8 @@ function proxyAuditControls(parent){
   const busy=state==='loading'||state==='running';
   start.disabled=full.disabled=busy;
   cancel.hidden=!busy;
+  meter.hidden=!busy;
+  if(total){meter.max=total;meter.value=checked}else meter.removeAttribute('value');
   status.textContent=({
    idle:'',loading:'جارٍ تحديث القوائم…',running:'جارٍ الفحص… '+checked+' / '+total,
    finished:'اكتمل الفحص',cancelled:'تم إيقاف الفحص',
@@ -1852,7 +1878,7 @@ function proxyAuditControls(parent){
   })[state]||'';
   counts.textContent=busy||state==='finished'?'استجاب '+live+' من '+total+' · مستبعد '+quarantined:'';
  }
- card.append(make('h3','فحص البروكسيات'),node('p','setting-note12','الفحص السريع يختبر حتى ٩٦ خادمًا. الفحص الكامل يراجع جميع الخوادم المتاحة.'),start,full,cancel,status,counts);parent.append(card);
+ card.append(make('h3','فحص البروكسيات'),node('p','setting-note12','الفحص السريع يختبر حتى ٩٦ خادمًا. الفحص الكامل يراجع جميع الخوادم المتاحة.'),start,full,cancel,meter,status,counts);parent.append(card);
  document.addEventListener('sora-audit-state',render);render();post('status');
  const manual=make('details',''),summary=make('summary','بروكسياتي'),list=make('div','');
  const address=make('input','');address.placeholder='socks5://203.0.113.1:1080';address.dir='ltr';

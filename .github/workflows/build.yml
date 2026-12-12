@@ -1,8 +1,8 @@
-name: Build SORA 13.1 IPA
+name: Build SORA 14.0 IPA
 on:
   workflow_dispatch:
   push:
-    branches: [codex/sora-13.1]
+    branches: [codex/sora-14.0]
 permissions:
   contents: read
 jobs:
@@ -18,7 +18,7 @@ jobs:
           cp sora-10.7-overrides/sora86.css SORA-iOS-Xcode-Project/SORAPlayer/Resources/
           cp sora-10.8-overrides/browser.js SORA-iOS-Xcode-Project/SORAPlayer/Resources/
           cp sora-10.8-overrides/PlayerHostView.swift sora-10.8-overrides/SORAPlayerApp.swift SORA-iOS-Xcode-Project/SORAPlayer/
-          sed -i '' 's/MARKETING_VERSION = 10.3/MARKETING_VERSION = 13.1/g; s/CURRENT_PROJECT_VERSION = 1003/CURRENT_PROJECT_VERSION = 1301/g' SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj/project.pbxproj
+          sed -i '' 's/MARKETING_VERSION = 10.3/MARKETING_VERSION = 14.0/g; s/CURRENT_PROJECT_VERSION = 1003/CURRENT_PROJECT_VERSION = 1400/g' SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj/project.pbxproj
           node --check SORA-iOS-Xcode-Project/SORAPlayer/Resources/browser.js
           node --check SORA-iOS-Xcode-Project/SORAPlayer/Resources/sora86.js
       - name: Build unsigned iPhone app
@@ -29,16 +29,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/SORA-Payload/Payload"
           cp -R "$RUNNER_TEMP/SORA-DerivedData/Build/Products/Release-iphoneos/SORAPlayer.app" "$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app"
           plist="$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 13.1' "$plist"
-          /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 1301' "$plist"
-          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = '13.1'
-          test "$(plutil -extract CFBundleVersion raw "$plist")" = '1301'
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 14.0' "$plist"
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 1400' "$plist"
+          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = '14.0'
+          test "$(plutil -extract CFBundleVersion raw "$plist")" = '1400'
           cd "$RUNNER_TEMP/SORA-Payload"
-          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-13.1-unsigned.ipa" Payload
+          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-14.0-unsigned.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: SORA-13.1-unsigned-IPA
-          path: SORA-13.1-unsigned.ipa
+          name: SORA-14.0-unsigned-IPA
+          path: SORA-14.0-unsigned.ipa
           if-no-files-found: error
 
       - name: Launch the simulator build
@@ -255,7 +255,34 @@ jobs:
               await child.evaluate(()=>document.querySelector('video').currentTime=0);
               await watch.evaluate(n=>window.soraResumeEpisode(n),Number(request.position));
               await child.waitForFunction(()=>document.querySelector('video').currentTime===127);
+              await child.evaluate(()=>{
+                const v=document.querySelector('video');
+                v.style.width='132px'; v.currentTime=185;
+                v.dispatchEvent(new Event('pause'));
+              });
+              await watch.waitForFunction(()=>events131.some(m=>m.position==='185'));
               await watch.close();
+              await page.evaluate(()=>{
+                for(let i=0;i<34;i++)window.soraRecordEpisode({url:'https://example.org/episode/browse-'+i});
+              });
+              await page.reload();
+              await page.waitForSelector('.sora-resume-play');
+              assert.equal(await page.getAttribute('.sora-resume-button','data-url'),episodeURL);
+              const gif='R0lGODlhBAAEAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAFAAAACwAAAAABAAEAAAICQABCBxIsCCAgAAh+QQBFAABACwAAAAABAAEAIEAAP8AAAAAAAAAAAAICQABCBxIsCCAgAA7';
+              await page.evaluate(async gif=>{
+                window.soraWallpaperPart123('fixture','image/gif',false,true,true,gif);
+                const img=document.querySelector('#soraWallpaperMedia123');
+                await img.decode();
+                if(img.naturalWidth!==4)throw Error('GIF decode');
+                const decoder=new ImageDecoder({type:'image/gif',data:await (await fetchBlob14(img.src)).arrayBuffer()});
+                await decoder.tracks.ready;
+                if(decoder.tracks.selectedTrack.frameCount!==2)throw Error('GIF flattened');
+                decoder.close();
+                function fetchBlob14(url){return new Promise((ok,fail)=>{
+                  const x=new XMLHttpRequest();x.open('GET',url);x.responseType='blob';x.onload=()=>ok(x.response);x.onerror=fail;x.send();
+                })}
+              },gif);
+              console.log('Small frame, retention and animated wallpaper bytes passed');
               console.log('Nested cross-origin resume and reload passed');
               const player=await browser.newPage({viewport:{width:393,height:852},hasTouch:true,isMobile:true});
               player.setDefaultTimeout(5000);

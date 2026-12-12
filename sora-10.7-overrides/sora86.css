@@ -1014,3 +1014,23 @@ body #sora86Settings .sora-layout-choice .sora-layout-swatch{width:100%;min-heig
  body .sora-resume{margin-inline:0}
  body .sora-tabs{left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right))}
 }
+
+/* SORA 14 — compact reading surfaces, independent touch targets */
+body .sora-watch-reel{gap:9px;scroll-padding-inline:16px}
+body .sora-watch-reel .sora-watch-tile{flex-basis:clamp(69px,20vw,108px);aspect-ratio:1.72;border-radius:11px;isolation:isolate}
+.sora-watch-tile progress,.audit14{appearance:none;-webkit-appearance:none;border:0;background:#ffffff38;color:var(--sora-tint)}
+body .sora-watch-tile progress{position:absolute;inset:auto 7% 4px;width:86%;height:3px;pointer-events:none;border-radius:4px;overflow:hidden}
+.sora-watch-tile progress::-webkit-progress-bar,.audit14::-webkit-progress-bar{background:transparent}
+.sora-watch-tile progress::-webkit-progress-value,.audit14::-webkit-progress-value{background:var(--sora-tint);border-radius:8px}
+body .sora-watch-tile[aria-current=true]{outline:2px solid var(--sora-tint);outline-offset:2px}
+body #sora86Settings .audit14:not([hidden]){display:block;width:100%;margin:9px 0;height:5px;border-radius:8px}
+body #sora86Settings .sora-settings-content .sora-settings-card p:empty{display:none}
+body #sora86Settings .sora-settings-content>.sora-settings-card:not(.sora-studio){padding:var(--pad13) calc(var(--pad13) + 3px);border:1px solid #ffffff12;border-radius:19px;box-shadow:0 3px 18px #0001}
+body #sora86Settings .sora-settings-card input[type=range]{accent-color:var(--sora-tint);touch-action:pan-y}
+body #sora86Settings .sora-settings-content .sora-settings-card select{font-size:14px;border-radius:12px}
+body .sora-search-result img{object-fit:cover;border-radius:9px}
+body .sora-search-result.missing14:before{content:'▷';color:var(--sora-tint);padding:10px}
+@media(prefers-reduced-motion:no-preference){
+ body .sora-watch-tile,body .sora-search-result{transition:transform .16s ease-out,background .2s}
+ body .sora-watch-tile:active,body .sora-search-result:active{transform:scale(.966)}
+}

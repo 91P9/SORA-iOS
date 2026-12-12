@@ -1083,8 +1083,11 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             }
             return
         }
-        guard let type = provider.registeredTypeIdentifiers.compactMap({ UTType($0) })
-            .first(where: { $0.conforms(to: .movie) || $0.conforms(to: .image) }) else {
+        let offered = provider.registeredTypeIdentifiers.compactMap { UTType($0) }
+        // Preserve motion when Photos also offers a flattened JPEG.
+        guard let type = offered.first(where: { $0.conforms(to: .movie) })
+                ?? offered.first(where: { ["gif","webp","apng"].contains($0.preferredFilenameExtension ?? "") })
+                ?? offered.first(where: { $0.conforms(to: .image) }) else {
             wallpaperStatus123("صيغة الخلفية غير مدعومة.")
             return
         }
@@ -2481,7 +2484,7 @@ private final class SORAAutomaticConnection {
                 progress("finished", 0, 0, 0, self.quarantined.count)
                 return
             }
-            self.runProxyAudit(list, generation: ticket, progress: progress)
+            self.runProxyAudit(list, quick: quick, generation: ticket, progress: progress)
         }, forceRefresh: !quick)
     }
 
@@ -2490,23 +2493,24 @@ private final class SORAAutomaticConnection {
         auditGeneration += 1; auditRunning = false
     }
 
-    private func runProxyAudit(_ list: [Endpoint], generation ticket: Int,
+    private func runProxyAudit(_ list: [Endpoint], quick: Bool, generation ticket: Int,
                                progress: @escaping (_ state: String, _ total: Int, _ checked: Int, _ live: Int, _ quarantined: Int) -> Void) {
         let probes = ["https://www.gstatic.com/generate_204", "https://connectivitycheck.gstatic.com/generate_204"]
         var next = 0, running = 0, checked = 0, live = 0
         let total = list.count
-        let concurrency = 20
+        let concurrency = ProcessInfo.processInfo.isLowPowerModeEnabled ? 8 : 20
+        let timeout: TimeInterval = quick ? 2.5 : 4
         func publish(_ final: Bool = false) {
             guard self.auditGeneration == ticket else { return }
             progress(final ? "finished" : "running", total, checked, live, self.quarantined.count)
         }
         func probe(_ endpoint: Endpoint, index: Int, done: @escaping (Bool, TimeInterval, Bool) -> Void) {
-            guard index < probes.count, let url = URL(string: probes[index]) else { done(false, 0, false); return }
+            guard index < (quick ? 1 : probes.count), let url = URL(string: probes[index]) else { done(false, 0, false); return }
             let config = URLSessionConfiguration.ephemeral
-            config.timeoutIntervalForRequest = 4; config.timeoutIntervalForResource = 5
+            config.timeoutIntervalForRequest = timeout; config.timeoutIntervalForResource = timeout + 1
             config.httpShouldSetCookies = false; config.httpCookieStorage = nil; config.urlCredentialStorage = nil
             if #available(iOS 17.0, *) { config.proxyConfigurations = [self.proxyConfiguration(for: endpoint)] }
-            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
             request.setValue("SORA-Proxy-Audit/1.0", forHTTPHeaderField: "User-Agent")
             let started = Date()
             let auth = SORAProxyAuthGuard()
@@ -2534,7 +2538,7 @@ private final class SORAAutomaticConnection {
                             self.auditLastFailure.removeValue(forKey: endpoint.key)
                             self.quarantined.remove(endpoint.key)
                             self.observe(endpoint, scope: "*", success: true, elapsed: elapsed)
-                        } else {
+                        } else if !quick && !authentication {
                             let now = Date().timeIntervalSince1970
                             let previous = self.auditLastFailure[endpoint.key] ?? 0
                             let failures = (self.auditFailures[endpoint.key] ?? 0) + (now - previous >= 600 ? 1 : 0)
@@ -2545,7 +2549,7 @@ private final class SORAAutomaticConnection {
                             self.observe(endpoint, scope: "*", success: false)
                             if failures >= 3 { self.quarantined.insert(endpoint.key) }
                         }
-                        if checked % 25 == 0 || checked == total { publish() }
+                        if checked < total && checked % (quick ? 4 : 25) == 0 { publish() }
                         if checked == total {
                             UserDefaults.standard.set(Array(self.quarantined).sorted(), forKey: self.proxyQuarantineKey)
                             UserDefaults.standard.set(self.auditFailures, forKey: self.proxyAuditFailuresKey)
