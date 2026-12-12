@@ -848,3 +848,74 @@ body .sora-resume-button .sora-resume-next-image {
 body .sora-resume-button.sora-hero-dragging .sora-resume-next-image { transition:none; }
 html.sora-reduce-motion .sora-resume-next-image { display:none; }
 @media(prefers-reduced-motion:reduce) { .sora-resume-next-image { display:none; } }
+
+/* SORA 12 · shared compact settings and navigation */
+body #sora86Settings {
+ --surface12:rgb(21 24 34 / calc(.66 + var(--sora-chrome-alpha,.55) * .31));
+ --rule12:1px solid #ffffff1c;
+ font:400 14px/1.45 system-ui,sans-serif;
+}
+body #sora86Settings .sora-settings-content {display:grid;gap:10px;min-width:0;grid-template-columns:minmax(0,1fr)}
+body #sora86Settings :is(.sora-settings-list,.sora-settings-card,.section-fold12){
+ background:var(--surface12)!important;border:var(--rule12)!important;border-radius:17px!important;
+ box-shadow:inset 0 1px #ffffff0b!important;margin-block:0 8px;padding:12px;
+ min-width:0;overflow-wrap:anywhere;backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+body #sora86Settings .sora-settings-list {padding:0}
+body #sora86Settings .sora-settings-list>button{
+ border:0!important;border-bottom:var(--rule12)!important;background:transparent!important;
+ border-radius:0!important;box-shadow:none!important;min-height:48px!important;
+ backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+body #sora86Settings .sora-settings-list>button:last-child {border-bottom:none!important}
+body #sora86Settings .sora-settings-card h3 {display:flex;align-items:center;gap:5px;font-size:15px;line-height:1.35;margin:0 0 6px}
+body #sora86Settings .sora-settings-card p {margin:5px 0;color:#c7ccda;font-size:13px;line-height:1.45}
+.sora-settings-card p:empty { display:none }
+body #sora86Settings .sora-settings-card:not(.sora-studio) button:not(.sora-theme),
+body #sora86Settings .sora-section-header button {
+ min-height:42px;padding:7px 11px;border-radius:12px;font:550 13px/1.3 system-ui;
+ background:#ffffff10;border:var(--rule12);box-shadow:none;
+ backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+body #sora86Settings .sora-settings-card button.help12 {
+ min-height:34px!important;width:34px;padding:0!important;background:none!important;border:0!important;
+ color:var(--sora-tint);font-size:15px;
+}
+.help12::before {content:'';position:absolute;width:19px;height:19px;border-radius:50%;border:1.5px solid currentColor;left:50%;top:50%;transform:translate(-50%,-50%)}
+button.help12 {position:relative}
+.help-bubble12 {
+ position:fixed;z-index:5000;width:max-content;max-width:min(300px,calc(100vw - 24px));box-sizing:border-box;
+ padding:12px 15px;border-radius:16px;background:#34353b;color:white;direction:rtl;text-align:start;
+ font:450 14px/1.55 system-ui;box-shadow:0 8px 30px #0007;transform-origin:var(--tip) top;
+}
+.help-bubble12::before {content:'';position:absolute;left:var(--tip);top:-6px;background:inherit;width:13px;height:13px;border-radius:3px;transform:translateX(-50%) rotate(45deg)}
+.help-bubble12.above {transform-origin:var(--tip) bottom}
+.help-bubble12.above::before {top:auto;bottom:-6px}
+body #sora86Settings .sora-settings-card input[type=range]{display:block;width:100%;padding:0;margin:0 0 6px;height:34px;min-height:34px;accent-color:var(--sora-tint)}
+body #sora86Settings .sora-settings-card label {font-size:13px;display:block;margin-block:7px 0}
+body #sora86Settings .sora-glass-preview {min-height:54px;margin-bottom:6px}
+body #sora86Settings .sora-themes {display:grid;grid-template-columns:repeat(auto-fit,minmax(87px,1fr));gap:7px}
+body #sora86Settings .sora-theme {height:48px;min-height:48px;padding:5px;font-size:12px;aspect-ratio:auto}
+body #sora86Settings .filter12 {width:100%;font-size:16px;min-height:43px;padding:8px 13px;border:var(--rule12);background:#171a25de;color:white;border-radius:13px;margin-block:6px 10px}
+body #sora86Settings summary {color:#e5e9f6;line-height:1.55;font-weight:550;padding-block:5px}
+body #sora86Settings details[open]>summary {color:var(--sora-tint)}
+body #sora86Settings .sora-section-header {display:flex;align-items:center;gap:10px;justify-content:flex-start;padding:5px 0 9px}
+body #sora86Settings .sora-section-header h2 {font-size:19px;margin:0}
+body #sora86Settings .segments12 {display:flex;gap:3px;padding:3px;border-radius:13px;background:#070913a6;flex:1}
+body #sora86Settings .segments12 button {flex:1;min-height:39px;padding:6px 8px;font-size:13px;border:0;border-radius:10px;background:transparent;color:#c7cede}
+body #sora86Settings .segments12 button[aria-pressed=true] {background:#ffffff24;color:white;box-shadow:inset 0 1px #ffffff36}
+body #sora86Settings .sora-studio-toolbar {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+body #sora86Settings .sora-studio-toolbar>button {padding:7px;font-size:12px;min-height:41px}
+body #sora86Settings .sora-settings-back-preview {overscroll-behavior:contain}
+body .sora-resume-button {touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body .sora-resume-button img {pointer-events:none}
+body .sora-resume-button .sora-resume-labels strong {font-size:clamp(18px,5.1vw,29px);line-height:1.3;text-wrap:balance}
+body .sora-tabs {min-height:62px!important;height:64px!important;border-radius:27px!important}
+body .sora-tabs button {min-height:52px!important}
+body .sora-tabs.sora-tab-hold .sora-lens {transition:none!important}
+body .sora-activity {bottom:calc(86px + env(safe-area-inset-bottom));max-width:calc(100vw - 36px);font-size:13px}
+body .sora-search-result {padding:9px 7px;min-height:56px;gap:11px;font-size:14px}
+body .sora-search-result img {flex:none;width:46px;height:63px;object-fit:cover;border-radius:8px}
+body .sora-recent-card {border-radius:15px;overflow:hidden}
+body .sora-recent-details {padding:8px 10px}
+body .sora-recent-action {min-width:40px;min-height:40px}
