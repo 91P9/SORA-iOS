@@ -886,6 +886,22 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
               let rows = payload["rows"] as? [[String: Any]], !rows.isEmpty else { return }
         if webView === home && !message.frameInfo.isMainFrame { return }
         let frame = message.frameInfo
+        let action: (String) -> Void = { [weak webView] key in
+            webView?.callAsyncJavaScript("window.soraNativeMenuAction121?.(serial,key)", arguments: ["serial": serial, "key": key],
+                                        in: frame, in: .page, completionHandler: nil)
+        }
+        if payload["presentation"] as? String == "player",
+           presentedViewController == nil,
+           let controller = SoraPlaybackMenu(payload: rows, select: action) {
+            if let popover = controller.popoverPresentationController {
+                popover.sourceView = view
+                popover.sourceRect = menuAnchor121(payload, from: webView, mainFrame: frame.isMainFrame)
+                popover.permittedArrowDirections = [.up, .down]
+                popover.delegate = self
+            }
+            present(controller, animated: true)
+            return
+        }
         var remaining = 40
         func element(_ row: [String: Any], level: Int) -> UIMenuElement? {
             guard remaining > 0, level <= 2, let title = row["title"] as? String, !title.isEmpty else { return nil }
@@ -899,10 +915,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             guard let key = row["id"] as? String, key.utf8.count < 18 else { return nil }
             let attributes: UIMenuElement.Attributes = row["destructive"] as? Bool == true ? .destructive : []
             return UIAction(title: name, image: image, attributes: attributes,
-                            state: row["selected"] as? Bool == true ? .on : .off) { [weak webView] _ in
-                webView?.callAsyncJavaScript("window.soraNativeMenuAction121?.(serial,key)", arguments: ["serial":serial,"key":key],
-                                            in: frame, in: .page, completionHandler: nil)
-            }
+                            state: row["selected"] as? Bool == true ? .on : .off) { _ in action(key) }
         }
         let items = rows.prefix(10).compactMap { element($0, level: 0) }
         guard !items.isEmpty else { return }
@@ -1258,14 +1271,17 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             guard size.width > 0, size.height > 0,
                   size.width <= 8000, size.height <= 8000,
                   size.width * size.height <= 25_000_000 else { return }
-            let scale = min(1, min(640 / max(size.width, 1), 540 / max(size.height, 1)))
+            let scale = min(1, min(780 / max(size.width, 1), 540 / max(size.height, 1)))
             let scaled = CGSize(width: max(1, size.width * scale), height: max(1, size.height * scale))
-            let jpeg = UIGraphicsImageRenderer(size: scaled).jpegData(withCompressionQuality: 0.65) { _ in
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = true
+            let jpeg = UIGraphicsImageRenderer(size: scaled, format: format).jpegData(withCompressionQuality: 0.76) { _ in
                 image.draw(in: CGRect(origin: .zero, size: scaled))
             }
-            guard jpeg.count < 160_000 else { return }
+            guard jpeg.count < 195_000 else { return }
             DispatchQueue.main.async {
-                self?.home.callAsyncJavaScript("window.soraEpisodeImage?.(url,image)", arguments: ["url": urlString, "image": "data:image/jpeg;base64," + jpeg.base64EncodedString()], in: nil, in: .page, completionHandler: nil)
+                self?.home.callAsyncJavaScript("window.soraEpisodeImage?.(url,image,\"poster\",source)", arguments: ["url": urlString, "image": "data:image/jpeg;base64," + jpeg.base64EncodedString(), "source": imageString], in: nil, in: .page, completionHandler: nil)
             }
         }.resume()
     }
@@ -2383,5 +2399,130 @@ private final class SoraSearchRedirectPolicy: NSObject, URLSessionTaskDelegate, 
             return
         }
         completionHandler(request)
+    }
+}
+
+
+private final class SoraPlaybackMenu: UIViewController, UITableViewDataSource, UITableViewDelegate {
+    struct Row {
+        let title: String
+        let symbol: String?
+        let key: String?
+        let selected: Bool
+        let children: [Row]
+
+        init?(_ payload: [String: Any], depth: Int = 0) {
+            guard let title = payload["title"] as? String, !title.isEmpty else { return nil }
+            self.title = String(title.prefix(75))
+            symbol = (payload["icon"] as? String).map { String($0.prefix(40)) }
+            key = (payload["id"] as? String).flatMap { $0.count < 18 ? $0 : nil }
+            selected = payload["selected"] as? Bool == true
+            if depth < 2, let children = payload["children"] as? [[String: Any]] {
+                self.children = children.prefix(20).compactMap { Row($0, depth: depth + 1) }
+            } else {
+                children = []
+            }
+            guard key != nil || !children.isEmpty else { return nil }
+        }
+    }
+
+    private let list = UITableView(frame: .zero, style: .plain)
+    private var pages: [(title: String, rows: [Row])]
+    private let select: (String) -> Void
+
+    init?(payload: [[String: Any]], select: @escaping (String) -> Void) {
+        let items = payload.prefix(20).compactMap { Row($0) }
+        guard !items.isEmpty else { return nil }
+        pages = [("", items)]
+        self.select = select
+        super.init(nibName: nil, bundle: nil)
+        modalPresentationStyle = .popover
+        overrideUserInterfaceStyle = .dark
+        resize()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterialDark))
+        glass.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(glass)
+        list.translatesAutoresizingMaskIntoConstraints = false
+        list.semanticContentAttribute = .forceRightToLeft
+        list.backgroundColor = .clear
+        list.separatorColor = UIColor.white.withAlphaComponent(0.12)
+        list.rowHeight = 46
+        list.contentInsetAdjustmentBehavior = .never
+        list.dataSource = self
+        list.delegate = self
+        list.register(UITableViewCell.self, forCellReuseIdentifier: "option")
+        glass.contentView.addSubview(list)
+        NSLayoutConstraint.activate([
+            glass.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            glass.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            glass.topAnchor.constraint(equalTo: view.topAnchor),
+            glass.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            list.leadingAnchor.constraint(equalTo: glass.contentView.leadingAnchor),
+            list.trailingAnchor.constraint(equalTo: glass.contentView.trailingAnchor),
+            list.topAnchor.constraint(equalTo: glass.contentView.topAnchor),
+            list.bottomAnchor.constraint(equalTo: glass.contentView.bottomAnchor)
+        ])
+    }
+
+    private var hasBackRow: Bool { pages.count > 1 }
+    private var rows: [Row] { pages.last?.rows ?? [] }
+
+    private func resize() {
+        let rowsHeight = CGFloat(rows.count + (hasBackRow ? 1 : 0)) * 46
+        preferredContentSize = CGSize(width: 232, height: min(276, rowsHeight))
+    }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        rows.count + (hasBackRow ? 1 : 0)
+    }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: "option", for: indexPath)
+        cell.backgroundColor = .clear
+        cell.tintColor = UIColor(red: 0.71, green: 0.84, blue: 1, alpha: 1)
+        cell.accessoryType = .none
+        var content = cell.defaultContentConfiguration()
+        content.textProperties.font = .preferredFont(forTextStyle: .subheadline)
+        content.textProperties.numberOfLines = 2
+        content.textProperties.alignment = .natural
+        content.imageProperties.tintColor = .secondaryLabel
+        if hasBackRow && indexPath.row == 0 {
+            content.text = pages.last?.title
+            content.image = UIImage(systemName: "chevron.forward")
+            cell.accessibilityLabel = "رجوع"
+        } else {
+            let row = rows[indexPath.row - (hasBackRow ? 1 : 0)]
+            content.text = row.title
+            content.image = row.symbol.flatMap { UIImage(systemName: $0) }
+            cell.accessoryType = row.selected ? .checkmark : row.children.isEmpty ? .none : .disclosureIndicator
+            cell.accessibilityLabel = row.title
+        }
+        cell.contentConfiguration = content
+        return cell
+    }
+
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        if hasBackRow && indexPath.row == 0 {
+            pages.removeLast()
+        } else {
+            let row = rows[indexPath.row - (hasBackRow ? 1 : 0)]
+            if let key = row.key {
+                dismiss(animated: true) { [select] in select(key) }
+                return
+            }
+            pages.append((row.title, row.children))
+        }
+        resize()
+        UIView.transition(with: list, duration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.15,
+                          options: .transitionCrossDissolve, animations: {
+            tableView.reloadData()
+            tableView.setContentOffset(.zero, animated: false)
+        })
     }
 }
