@@ -418,7 +418,7 @@ const oldStatus=window.soraConnectionStatus;
 window.soraConnectionStatus=(state,message)=>{try{oldStatus?.(state,message)}catch{}const n=el('sora86NetworkStatus');if(n)n.textContent=message};
 const oldCollections=window.renderCollections;
 if(typeof oldCollections==='function')window.renderCollections=function(){oldCollections();renderEpisodes();renderFavoriteEpisodes()};
-function keyboardNavigation(){const viewport=window.visualViewport;if(!viewport)return;const baseline=window.innerHeight;const update=()=>{const open=baseline-viewport.height>145;document.body.classList.toggle('sora-keyboard-open',open)};viewport.addEventListener('resize',update,{passive:true});viewport.addEventListener('scroll',update,{passive:true});document.addEventListener('focusin',e=>{if(e.target.matches('input,textarea,[contenteditable=true]'))setTimeout(update,80)});document.addEventListener('focusout',()=>setTimeout(update,180));update()}
+function keyboardNavigation(){const viewport=window.visualViewport;if(!viewport)return;const update=()=>{const open=!!document.activeElement?.matches('textarea,input:not([type=range]):not([type=checkbox]),[contenteditable=true]')&&window.innerHeight-viewport.height>110;document.body.classList.toggle('sora-keyboard-open',open)};window.addEventListener('resize',update,{passive:true});viewport.addEventListener('resize',update,{passive:true});viewport.addEventListener('scroll',update,{passive:true});document.addEventListener('focusin',e=>{if(e.target.matches('input,textarea,[contenteditable=true]'))setTimeout(update,80)});document.addEventListener('focusout',()=>setTimeout(update,180));update()}
 function navGesture() {
  const bar = document.querySelector('.sora-tabs');
  if (!bar) return;
