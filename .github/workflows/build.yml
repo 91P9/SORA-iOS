@@ -1,8 +1,8 @@
-name: Build SORA 13.0 IPA
+name: Build SORA 13.1 IPA
 on:
   workflow_dispatch:
   push:
-    branches: [codex/sora-13.0]
+    branches: [codex/sora-13.1]
 permissions:
   contents: read
 jobs:
@@ -18,7 +18,7 @@ jobs:
           cp sora-10.7-overrides/sora86.css SORA-iOS-Xcode-Project/SORAPlayer/Resources/
           cp sora-10.8-overrides/browser.js SORA-iOS-Xcode-Project/SORAPlayer/Resources/
           cp sora-10.8-overrides/PlayerHostView.swift sora-10.8-overrides/SORAPlayerApp.swift SORA-iOS-Xcode-Project/SORAPlayer/
-          sed -i '' 's/MARKETING_VERSION = 10.3/MARKETING_VERSION = 13.0/g; s/CURRENT_PROJECT_VERSION = 1003/CURRENT_PROJECT_VERSION = 1300/g' SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj/project.pbxproj
+          sed -i '' 's/MARKETING_VERSION = 10.3/MARKETING_VERSION = 13.1/g; s/CURRENT_PROJECT_VERSION = 1003/CURRENT_PROJECT_VERSION = 1301/g' SORA-iOS-Xcode-Project/SORAPlayer.xcodeproj/project.pbxproj
           node --check SORA-iOS-Xcode-Project/SORAPlayer/Resources/browser.js
           node --check SORA-iOS-Xcode-Project/SORAPlayer/Resources/sora86.js
       - name: Build unsigned iPhone app
@@ -29,16 +29,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/SORA-Payload/Payload"
           cp -R "$RUNNER_TEMP/SORA-DerivedData/Build/Products/Release-iphoneos/SORAPlayer.app" "$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app"
           plist="$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 13.0' "$plist"
-          /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 1300' "$plist"
-          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = '13.0'
-          test "$(plutil -extract CFBundleVersion raw "$plist")" = '1300'
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 13.1' "$plist"
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 1301' "$plist"
+          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = '13.1'
+          test "$(plutil -extract CFBundleVersion raw "$plist")" = '1301'
           cd "$RUNNER_TEMP/SORA-Payload"
-          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-13.0-unsigned.ipa" Payload
+          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-13.1-unsigned.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: SORA-13.0-unsigned-IPA
-          path: SORA-13.0-unsigned.ipa
+          name: SORA-13.1-unsigned-IPA
+          path: SORA-13.1-unsigned.ipa
           if-no-files-found: error
 
       - name: Launch the simulator build
@@ -222,6 +222,41 @@ jobs:
                 assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1),name+' overflow');
               }
               assert.deepEqual(errors,[]);
+              const watch=await browser.newPage({viewport:{width:393,height:852},isMobile:true,hasTouch:true});
+              watch.setDefaultTimeout(6000);
+              const episodeURL='https://series.example/title/12';
+              await watch.route('**/*',route=>{
+                const host=new URL(route.request().url()).hostname;
+                const embed=src=>'<iframe width="350" height="210" src="'+src+'"></iframe>';
+                const html=host==='series.example'?'<title>Test Episode 12</title>'+embed('https://embed.example/b'):
+                  host==='embed.example'?embed('https://media.example/v?token=sample'):'<video width="320" height="180"></video>';
+                return route.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width">'+html});
+              });
+              await watch.addInitScript(()=>{window.events131=[];window.webkit={messageHandlers:{soraHistory:{postMessage:m=>window.events131.push(m)}}}});
+              await watch.goto(episodeURL);
+              for(const frame of watch.frames())await frame.addScriptTag({path:'browser.js'});
+              const child=watch.frames().find(f=>f.url().includes('media.example'));
+              await child.evaluate(()=>{
+                const v=document.querySelector('video');
+                Object.defineProperties(v,{duration:{value:1480},currentTime:{value:127,writable:true},paused:{value:false},seekable:{value:{length:1,start:()=>0,end:()=>1480}}});
+                v.dispatchEvent(new Event('playing'));
+              });
+              await watch.waitForFunction(()=>events131.some(m=>m.position==='127'));
+              const records=await watch.evaluate(()=>events131.slice());
+              assert.ok(records.every(m=>m.url===episodeURL));
+              await tab('home');
+              await page.evaluate(records=>{for(const e of records)e.position?window.soraRecordProgress(e.url,+e.position,+e.duration):window.soraRecordEpisode(e)},records);
+              await page.reload();
+              await page.waitForSelector('.sora-resume-play');
+              assert.equal(await page.getAttribute('.sora-resume-button','data-url'),episodeURL);
+              await tap('.sora-resume-play');
+              const request=await page.evaluate(()=>window.openedSite);
+              assert.deepEqual(request,{url:episodeURL,position:'127'});
+              await child.evaluate(()=>document.querySelector('video').currentTime=0);
+              await watch.evaluate(n=>window.soraResumeEpisode(n),Number(request.position));
+              await child.waitForFunction(()=>document.querySelector('video').currentTime===127);
+              await watch.close();
+              console.log('Nested cross-origin resume and reload passed');
               const player=await browser.newPage({viewport:{width:393,height:852},hasTouch:true,isMobile:true});
               player.setDefaultTimeout(5000);
               await player.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width"><video muted playsinline style="width:100%;aspect-ratio:16/9"></video>'}));
