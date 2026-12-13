@@ -182,7 +182,7 @@ window.soraPlayerUI112 = (() => {
   const transport=['back','play','forward'].includes(item.id);
   const maxHeight=height*(item.id==='play' ? .25 : transport ? .22 : .18);
   const h=cap(Number(item.h)||36,6,Math.max(6,Math.min(100,maxHeight)));
-  const w=cap(seek&&item.w===221?Math.max(40,width*.78-64):Number(item.w)||36,10,Math.max(10,seek?width*.86:Math.min(360,width*.95,transport?h*1.3:360)));
+  const w=cap(seek&&width>=500&&item.x===50&&item.w>=220?width*.78:seek&&item.w===221?Math.max(40,width*.78-64):Number(item.w)||36,10,Math.max(10,seek?width*.86:Math.min(360,width*.95,transport?h*1.3:360)));
   return {width:w+'px',height:h+'px',
    left:cap(width*(Number(item.x)||0)/100,w/2,width-w/2)+'px',
    top:cap(height*(Number(item.y)||0)/100,h/2,height-h/2)+'px'};
@@ -210,7 +210,7 @@ window.soraPlayerUI112 = (() => {
   try{bridge.postMessage({serial,presentation,rows:encode(items),rect:{x:box.x,y:box.y,width:box.width,height:box.height}});return true}
   catch{menuCallbacks.clear();return false}
  }
- return {trackHeight:item=>Math.max(3,Math.min(16,Number(item.h||9)*.6))+'px',pictureCenter:(top,height)=>top+height/2,labels,controlLabels,required,defaultLayout,normalizeLayout,markControl,controlStyle,glassAlpha,icon,captionSize,addStyles,row,heading,geometry,native};
+ return {trackHeight:item=>Math.max(3,Math.min(16,Number(item.h||9)*.48))+'px',pictureCenter:(top,height)=>top+height/2,labels,controlLabels,required,defaultLayout,normalizeLayout,markControl,controlStyle,glassAlpha,icon,captionSize,addStyles,row,heading,geometry,native};
 
 })();
 (()=>{
@@ -881,6 +881,16 @@ function modeNotice(text) {
  const menu=modeMenu?.hidden ? controls?.shadowRoot?.querySelector('.sora-player-menu') : modeMenu;
  menu?.append(notice);
 }
+window.soraIPhone16=()=>{
+ const v=activeVideo();
+ if(v&&(v.webkitEnterFullscreen||v.webkitEnterFullScreen)&&v.webkitSupportsFullscreen!==false){
+  try{(v.webkitEnterFullscreen||v.webkitEnterFullScreen).call(v);clearTap();endGesture();hide();unlock();restoreExpanded();return true}catch{}
+ }
+ const frame=[...document.querySelectorAll('iframe')].filter(f=>f.clientWidth>180&&f.clientHeight>90).sort((a,b)=>b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight)[0];
+ if(frame){frame.contentWindow.postMessage({soraNative16:true},'*');return true}
+ return false;
+};
+if(!topFrame)addEventListener('message',e=>{if(e.source===parent&&e.data?.soraNative16===true)window.soraIPhone16()});
 function openFullscreen(candidate){
  const v=candidate instanceof HTMLVideoElement?candidate:modeVideo;
  const fn=v&&(v.webkitEnterFullscreen||v.webkitEnterFullScreen);
@@ -896,7 +906,7 @@ function modeChoices121(video,fallback) {
   {title:'مشغّل سورا',icon:'play.circle',selected:playerChoice==='sora',action:()=>applyPlayer90('sora')},
   {title:'مشغّل الموقع',icon:'safari',selected:playerChoice==='original',action:()=>applyPlayer90('original')}
  ];
- if(video?.webkitSupportsFullscreen!==false&&(video?.webkitEnterFullscreen||video?.webkitEnterFullScreen)){
+ if(video){
   choices.push({title:'مشغّل الآيفون',icon:'iphone',action:fallback});
  }
  return choices;
@@ -908,7 +918,7 @@ function fillPlayerModes(menu,video,dismiss){
   button.setAttribute('aria-pressed',String(playerChoice===value));
   menu.append(button);
  }
- if(video?.webkitSupportsFullscreen!==false&&(video?.webkitEnterFullscreen||video?.webkitEnterFullScreen)){
+ if(video){
   menu.append(ui.row('مشغّل الآيفون',()=>openFullscreen(video)));
  }
 }

@@ -1099,7 +1099,7 @@ body #allView .sora-source-catalog .section-head button.sora-fold{
 .deskMenu{position:fixed;inset:auto;margin:0;padding:6px;border-radius:19px;background:#181a22ed;backdrop-filter:blur(22px);border:1px solid #fff2}
 .deskMenu button{display:block;width:165px;min-height:44px;text-align:start;border:none;background:transparent;color:white}
 .deskSlot{min-width:0;max-width:100%}
-#allView .desk15{--side:clamp(92px,25vw,182px);position:relative;padding-inline-start:calc(var(--side) + 12px)!important}
+#allView .desk15{--side:clamp(84px,21vw,154px);position:relative;padding-inline-start:calc(var(--side) + 12px)!important}
 #allView .desk15 .deskSlot{position:sticky;top:calc(68px + env(safe-area-inset-top));height:0;z-index:3}
 #allView .desk15 .rail14{position:absolute;inset-inline-end:calc(100% + 10px);width:var(--side);max-width:none;display:flex;flex-direction:column;overflow:auto;max-height:calc(100dvh - 196px);padding:5px;gap:2px;border:1px solid #ffffff14;border-radius:18px;background:#171b24ed}
 #allView .desk15 .rail14 button{width:100%;font-size:12px;white-space:normal;padding:5px;text-align:start;justify-content:flex-start;border:0;background:none;border-radius:13px}
@@ -1107,7 +1107,7 @@ body #allView .sora-source-catalog .section-head button.sora-fold{
 body #allView .desk15 .catalog-tools12:before{font-size:15px}
 body #allView .desk15 .section-head .count{display:none}
 :root[data-sora-layout] #allView .sora-source-catalog.desk15 :is(.grid,#personal):not([data-sora-folded=true]):not([data-section-hidden]):not(.unused14){
- display:grid!important;grid-auto-flow:row!important;grid-template-columns:repeat(auto-fill,minmax(min(100%,105px),1fr))!important;gap:9px;overflow:visible}
+ display:grid!important;grid-auto-flow:row!important;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr))!important;gap:9px;overflow:visible}
 :root[data-sora-layout] #allView .desk15 .managed-row{width:100%!important;min-width:0!important;margin:0}
 :root[data-sora-layout] #allView .desk15 .managed-row .site{width:100%!important;display:flex!important;flex-direction:column!important;padding:0!important;align-items:stretch}
 :root[data-sora-layout] #allView .desk15 .managed-row .site-visual{width:100%!important;aspect-ratio:1.35!important;height:auto!important;min-height:0!important}
@@ -1133,3 +1133,25 @@ body:has(.desk15){overflow-x:clip}
  #allView .desk15 .managed-row .site .site-visual{flex:0 0 88px}
 }
 #pull15{position:fixed;top:calc(65px + env(safe-area-inset-top));left:50%;z-index:2500;pointer-events:none;background:#262934ee;border-radius:22px;padding:8px 14px;color:white;font:600 14px system-ui;transform:translateX(-50%)}
+body #sora86Settings .zoom16{display:flex;align-items:center;justify-content:space-between;flex-direction:row-reverse;min-height:44px;font:600 14px system-ui}
+body #sora86Settings .zoom16 input[type=checkbox]{appearance:none!important;width:48px!important;min-width:48px!important;height:28px!important;min-height:28px!important;padding:3px!important;border:none!important;background:#646570!important;border-radius:18px!important;direction:ltr}
+body #sora86Settings .zoom16 input:checked{background:#30b96b!important}
+.zoom16 input:before{display:block;content:'';width:22px;height:22px;border-radius:50%;background:white;transition:transform .18s}
+.zoom16 input:checked:before{transform:translateX(20px)}
+body #sora86Settings button[role=switch][aria-checked=true]{background:#146344!important;color:white}
+body #sora86Settings .sora-settings-card:has(button[role=switch]){display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px}
+body #sora86Settings .sora-settings-card:has(button[role=switch]) h3{margin:0;font-size:15px}
+@media(min-width:670px){
+ :root[data-sora-layout] #allView .sora-source-catalog.desk15 :is(.grid,#personal):not([data-sora-folded=true]):not([data-section-hidden]):not(.unused14){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+:root[data-sora-layout] #allView .desk15 .managed-row .site{display:grid!important;grid-template-columns:52px minmax(0,1fr)!important;direction:ltr;align-items:center!important;min-height:58px!important;height:60px!important;padding:3px 62px 3px 3px!important;gap:4px!important;background:#202432de!important;border-radius:12px!important}
+:root[data-sora-layout] #allView .desk15 .managed-row .site .site-visual{width:52px!important;height:52px!important;min-height:0!important;border-radius:9px!important}
+:root[data-sora-layout] #allView .desk15 .managed-row .site .info{display:block!important;visibility:visible!important;opacity:1!important;position:static!important;min-height:0!important;padding:0!important;overflow:hidden}
+:root[data-sora-layout] #allView .desk15 .managed-row .site .info b{display:block!important;font-size:12px!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap!important}
+#allView .desk15 .managed-row .info :is(small,em){display:none!important}
+#allView .desk15 .managed-row :is(.favstar,.sora-personal-menu){top:9px!important;right:0!important;left:auto!important;width:31px!important;min-width:0!important;height:38px!important;padding:0!important;background:none!important;border:none!important}
+#allView .desk15 .managed-row .sora-personal-menu{right:31px!important}
+#allView .desk15 .rail14 button{font-size:11px;min-height:36px}
+body #allView .desk15 .section-head button.sora-fold{font-size:14px;min-height:36px}
+#allView .desk15 .managed-row .sora-dot{bottom:3px;right:9px;width:5px;height:5px}
+body .sora-resume-button img.sora-resume-image{object-fit:cover;object-position:center 32%}

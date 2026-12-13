@@ -39,7 +39,7 @@ function showSiteArt113(visual,image,kind){
  cover.alt='';cover.decoding='async';cover.referrerPolicy='no-referrer';
  cover.className=kind==='snapshot'?'sora-site-snapshot':'sora-site-cover';
  cover.onload=()=>{
-  if(cover.naturalWidth<200||cover.naturalHeight<105||
+  if(cover.naturalWidth<120||cover.naturalHeight<90||
      (kind==='cover'&&cover.naturalWidth===cover.naturalHeight&&cover.naturalWidth<=384))return;
   if(kind==='cover'&&visual.dataset.artKind==='snapshot')return;
   if(visual.dataset.artUrl===image)return;
@@ -173,10 +173,10 @@ window.soraObservePreview?.(visual,url);a.append(visual);const info=node('span',
 function getBuckets(includeHidden=false){const raw=[['personal','مواقعي',sites.map((x,i)=>[x.name,x.url,'p:'+i])],['anime','مواقع الأنمي',anime.map(([n,h],i)=>[n,'https://'+h+'/','anime:'+i])],['directory','دليل المواقع',[['TBCPL','https://tbcpl.lol/','directory:0'],['Google','https://www.google.com/','directory:1']]],['drama','أفلام ودراما',drama.map(([n,u],i)=>[n,u,'drama:'+i])],...extras.map(([id,label,entries])=>[id,label,entries.map(([n,u],i)=>[n,u,id+':'+i])])];const prefs=read("sora.sections.v98",{}), sectionOrder=Array.isArray(prefs.order)?prefs.order:[];for(const list of prefs.custom||[])raw.push([list.id,list.name,list.urls.map((url,index)=>[new URL(url).hostname,url,list.id+':'+index])]);const rank=id=>sectionOrder.includes(id)?sectionOrder.indexOf(id):999;return raw.filter(([id])=>includeHidden||!prefs.hidden?.includes(id)).sort((a,b)=>rank(a[0])-rank(b[0])).map(([id,label,items])=>{let hidden=[],order={};try{hidden=JSON.parse(localStorage.getItem('sora.hiddenSites.v86')||'[]');order=JSON.parse(localStorage.getItem('sora.siteOrder.v86')||'{}')}catch{}const result=items.flatMap(([name,url,entryId])=>{try{if(!includeHidden&&hidden.includes(entryId))return [];const changed=overrides[entryId];if(changed){name=changed.name||name;url=changed.url||url}url=normalize(url);const md=meta94[url]||{},host94=new URL(url).hostname;const ar=!!md.ar||/[ء-ي]/.test(name)||/(^|\.)(sa|eg|jo|kw|qa|om|bh|ae)$/.test(host94)||/^ar\./.test(host94)||/\/ar(?:\/|$)/.test(new URL(url).pathname);if(md.name&&!changed&&(!entryId.startsWith('p:')||name===host94))name=md.name;return [{ar,id:entryId,name:name||new URL(url).hostname,url,host:new URL(url).hostname.toLowerCase(),personal:entryId.startsWith('p:')}]}catch{return []}});const ordered=Array.isArray(order[id])?order[id]:[];result.sort((a,b)=>{let ai=ordered.indexOf(a.id),bi=ordered.indexOf(b.id);return (ai<0?100000:ai)-(bi<0?100000:bi)||Number(b.ar)-Number(a.ar)});return {id,label:prefs.labels?.[id]||label,items:result}})}
 window.soraCatalogSnapshot=()=>JSON.stringify(getBuckets().map(b=>({label:b.label,items:b.items.map(e=>[e.name,e.url,health[e.url]?.state||'unknown'])})));
 function startEdit(entry){editing=entry;$('name').value=entry.name;$('url').value=entry.url;$('formPanel').hidden=false;$('saveBtn').textContent='حفظ التعديل';$('cancelEdit').hidden=false;$('status').textContent='';$('toggle').setAttribute('aria-expanded','true');$('formPanel').scrollIntoView({block:'start',behavior:'auto'})}
-function removeEntry(e,row){if(!e.personal)return;if(row.querySelector?.('.delete-confirm'))return;const box=node('div','delete-confirm');box.append(node('span','','حذف '+e.name+'؟'));const yes=node('button','remove','تأكيد الحذف'),no=node('button','remove','إلغاء');yes.type=no.type='button';yes.onclick=()=>{const next=sites.filter((x,i)=>i!==Number(e.id.slice(2)));if(save(key,next)){sites=next;if(editing?.id===e.id)clearEdit();render()}};no.onclick=()=>box.remove();box.append(yes,no);row.append(box)}
+function removeEntry(e,row,confirmed=false){if(!e.personal)return;if(row.querySelector?.('.delete-confirm'))return;const box=node('div','delete-confirm');box.append(node('span','','حذف '+e.name+'؟'));const yes=node('button','remove','تأكيد الحذف'),no=node('button','remove','إلغاء');yes.type=no.type='button';yes.onclick=()=>{const next=sites.filter((x,i)=>i!==Number(e.id.slice(2)));if(save(key,next)){sites=next;if(editing?.id===e.id)clearEdit();render()}};if(confirmed){yes.click();return}no.onclick=()=>box.remove();box.append(yes,no);row.append(box)}
 function managed(e){const row=node('div','managed-row');row.dataset.siteUrl=e.url;try{if(sameSite(localStorage.getItem('sora.lastSource.v86'),e.url))row.classList.add('sora-last-opened')}catch{}const a=card(e.name,e.url);if(e.ar)a.querySelector('.info').append(node('em','arab94','عربي'));const actions=node('div','manage-actions');const edit=node('button','remove','تعديل'),del=node('button','remove','حذف');edit.type=del.type='button';edit.onclick=()=>startEdit(e);del.onclick=()=>removeEntry(e,row);actions.append(edit,del);row.append(a);const star=node('button','favstar',favoriteUrls.includes(e.url)?'★':'☆');star.type='button';star.setAttribute('aria-label','تبديل مفضلة '+e.name);star.setAttribute('aria-pressed',String(favoriteUrls.includes(e.url)));star.onclick=()=>{favoriteUrls=favoriteUrls.includes(e.url)?favoriteUrls.filter(u=>u!==e.url):[...favoriteUrls,e.url];save(favKey,favoriteUrls);render()};row.append(star);const more=node('button','sora-personal-menu','⋯');
  more.type='button';more.setAttribute('aria-label','خيارات '+e.name);
- more.onclick=()=>window.soraSiteMenu121(more,e,()=>startEdit(e),()=>removeEntry(e,row));
+ more.onclick=()=>window.soraSiteMenu121(more,e,()=>startEdit(e),()=>removeEntry(e,row,true));
  row.append(more);
  return row;
 }
@@ -191,7 +191,7 @@ window.soraSiteMenu121=(anchor,entry,edit,remove)=>{
   {title:'تعديل',icon:'pencil',action:editNative}
  ];
  if(entry.personal)actions.push(
-  {title:'حذف الموقع',icon:'trash',destructive:true,action:remove}
+  {title:'حذف الموقع',icon:'trash',children:[{title:'تأكيد حذف '+entry.name,icon:'trash',destructive:true,action:remove},{title:'إلغاء',icon:'xmark',action:()=>{}}]}
  );
  if(ui.native(anchor,actions))return;
  const pop=node('div','sora-player-menu sora-player-enter');
@@ -202,7 +202,7 @@ window.soraSiteMenu121=(anchor,entry,edit,remove)=>{
  pop.append(ui.row('فتح الموقع',()=>{dismiss();openInside(entry.url)}));
  pop.append(ui.row('عرض الأعمال في سورا',()=>{dismiss();window.soraOpenSite112?.(entry)}));
  pop.append(ui.row('تعديل',()=>{dismiss();editNative()}));
- if(entry.personal)pop.append(ui.row('حذف الموقع',()=>{dismiss();remove()}));
+ if(entry.personal)pop.append(ui.row('حذف الموقع',()=>{dismiss();removeEntry(entry,anchor.closest('.managed-row'))}));
  document.body.append(pop);
  const box=anchor.getBoundingClientRect();
  pop.style.left=Math.max(7,Math.min(innerWidth-pop.offsetWidth-7,box.left))+'px';

@@ -152,7 +152,7 @@ function episodeArt(item){
  if(/(?:^|[/_.-])(?:logo|favicon|site.?icon|branding|placeholder|social)(?:[/_.-]|$)/i.test(remote))return '';
  if(item.coverType==='episode')return image;
  const metadata=meta94[new URL(item.url).origin+'/'];
- if(remote===metadata?.cover||remote===metadata?.icon||new URL(item.url).pathname==='/')return '';
+ if(remote===metadata?.cover||remote===metadata?.icon||new URL(item.url).pathname==='/')return item.frame13&&safeImage(item.frame13)&&!unavailableArt.has(item.frame13)?item.frame13:'';
  return image;
 }
 function rejectEpisodeArt(source){
@@ -1037,7 +1037,7 @@ const c=boxCard(parent);c.append(txt('h3','حماية SORA'),txt('p','حجب ا�
    }
  };blocklistView87();blocklistRequest87('list');
  shield94(custom,()=>lastPopup88,field,mode);custom.append(txt('p','حذف قاعدة لا يحذف القواعد الأخرى المتداخلة. يمكنك إلغاء كل الحظر المخصص للنطاق عند وجود نطاق ومسار محظورين. حدّث الصفحة بعد التغيير عند الحاجة. لا يحجب الإعلان المدمج داخل الفيديو نفسه.','sora-disclaimer'))}
-function performanceSettings(parent){const zoomCard=boxCard(parent),label=txt('label',''),zoomToggle=document.createElement('input');zoomToggle.type='checkbox';zoomToggle.checked=localStorage.getItem('sora.zoom.v111')==='1';label.append(zoomToggle,document.createTextNode(' تكبير الصفحات بالإصبع'));zoomCard.append(label);zoomToggle.onchange=()=>{localStorage.setItem('sora.zoom.v111',zoomToggle.checked?'1':'0');applyPageZoom()};const preview=boxCard(parent),previewToggle=txt('button',''),previewClear=txt('button','حذف صور المعاينات المحفوظة');preview.append(txt('h3','معاينات المواقع'),txt('p','تُجهّز صور للمواقع الظاهرة تدريجياً دون مشاركة جلسات الدخول، وتُحفظ على هذا الجهاز. قد لا تتوفر لبعض المواقع.','setting-note12'));const showPreview=()=>{const enabled=soraPreviewsEnabled();previewToggle.textContent=enabled?'✓ معاينات المواقع مفعّلة':'تفعيل معاينات المواقع';previewToggle.setAttribute('aria-pressed',String(enabled))};previewToggle.onclick=()=>{localStorage.setItem('sora.previews.enabled.v10',soraPreviewsEnabled()?'0':'1');showPreview();render()};previewClear.onclick=()=>{soraPreviewMemory.clear();soraPreviewRetry.clear();try{window.soraClearSiteArt113?.();window.webkit?.messageHandlers?.soraPreview?.postMessage('__clear__')}catch{};render();previewClear.textContent='تم حذف الصور المحفوظة'};preview.append(previewToggle,previewClear);showPreview();const c=boxCard(parent);c.append(txt('h3','توفير الطاقة'));const toggle=document.createElement('button');let reduced=localStorage.getItem('sora.reducedMotion.v86')==='1';const show=()=>{toggle.textContent=reduced?'✓ تقليل حركة الواجهة':'تفعيل تقليل حركة الواجهة';document.documentElement.style.setProperty('--sora-motion',reduced?'0':'1');document.documentElement.classList.toggle('sora-reduce-motion',reduced)};toggle.onclick=()=>{reduced=!reduced;localStorage.setItem('sora.reducedMotion.v86',reduced?'1':'0');show();syncWallpaperMotion123();scheduleResumeFade114()};show();c.append(toggle,txt('p','تخفف الحركة عند التنقل؛ لا تؤثر على تشغيل الفيديو.','setting-note12'));const textCard=boxCard(parent),selection=document.createElement('button');let selectable=localStorage.getItem('sora.textSelection.v97')!=='0';const apply=()=>{document.documentElement.classList.toggle('sora-text-selection',selectable);selection.textContent=selectable?'✓ السماح بتحديد النص ونسخه':'منع تحديد النص';selection.setAttribute('aria-pressed',String(selectable))};textCard.append(txt('h3','تحديد النص'),txt('p','اختر هل تريد تحديد النصوص ونسخها داخل واجهة SORA.','setting-note12'));selection.onclick=()=>{selectable=!selectable;localStorage.setItem('sora.textSelection.v97',selectable?'1':'0');apply()};textCard.append(selection);apply()}
+function performanceSettings(parent){const zoomCard=boxCard(parent),label=txt('label',''),zoomToggle=document.createElement('input');zoomToggle.type='checkbox';zoomToggle.checked=localStorage.getItem('sora.zoom.v111')==='1';label.append(zoomToggle,document.createTextNode(' تكبير الصفحات بالإصبع'));zoomCard.append(label);zoomToggle.setAttribute("role","switch");label.className="zoom16";zoomToggle.onchange=()=>{localStorage.setItem('sora.zoom.v111',zoomToggle.checked?'1':'0');applyPageZoom()};const preview=boxCard(parent),previewToggle=txt('button',''),previewClear=txt('button','حذف صور المعاينات المحفوظة');preview.append(txt('h3','معاينات المواقع'),txt('p','تُجهّز صور للمواقع الظاهرة تدريجياً دون مشاركة جلسات الدخول، وتُحفظ على هذا الجهاز. قد لا تتوفر لبعض المواقع.','setting-note12'));const showPreview=()=>{const enabled=soraPreviewsEnabled();previewToggle.textContent=enabled?'✓ معاينات المواقع مفعّلة':'تفعيل معاينات المواقع';previewToggle.setAttribute('aria-pressed',String(enabled))};previewToggle.onclick=()=>{localStorage.setItem('sora.previews.enabled.v10',soraPreviewsEnabled()?'0':'1');showPreview();render()};previewClear.onclick=()=>{soraPreviewMemory.clear();soraPreviewRetry.clear();try{window.soraClearSiteArt113?.();window.webkit?.messageHandlers?.soraPreview?.postMessage('__clear__')}catch{};render();previewClear.textContent='تم حذف الصور المحفوظة'};preview.append(previewToggle,previewClear);showPreview();const c=boxCard(parent);c.append(txt('h3','تقليل حركة الواجهة'));const toggle=document.createElement('button');let reduced=localStorage.getItem('sora.reducedMotion.v86')==='1';const show=()=>{toggle.setAttribute('role','switch');toggle.setAttribute('aria-checked',String(reduced));toggle.textContent=reduced?'مفعّل':'متوقف';document.documentElement.style.setProperty('--sora-motion',reduced?'0':'1');document.documentElement.classList.toggle('sora-reduce-motion',reduced)};toggle.onclick=()=>{reduced=!reduced;localStorage.setItem('sora.reducedMotion.v86',reduced?'1':'0');show();syncWallpaperMotion123();scheduleResumeFade114()};show();c.append(toggle,txt('p','تخفف الحركة عند التنقل؛ لا تؤثر على تشغيل الفيديو.','setting-note12'));const textCard=boxCard(parent),selection=document.createElement('button');let selectable=localStorage.getItem('sora.textSelection.v97')!=='0';const apply=()=>{document.documentElement.classList.toggle('sora-text-selection',selectable);selection.textContent=selectable?'مفعّل':'متوقف';selection.setAttribute('role','switch');selection.setAttribute('aria-checked',String(selectable));selection.setAttribute('aria-pressed',String(selectable))};textCard.append(txt('h3','تحديد النص'),txt('p','اختر هل تريد تحديد النصوص ونسخها داخل واجهة SORA.','setting-note12'));selection.onclick=()=>{selectable=!selectable;localStorage.setItem('sora.textSelection.v97',selectable?'1':'0');apply()};textCard.append(selection);apply()}
 function sectionSettings98(parent){
  const card=boxCard(parent);
  card.append(txt('h3','ترتيب قوائم الرئيسية'),txt('p','غيّر الاسم مباشرة، واستخدم الأسهم لترتيب الأقسام. الإخفاء يحافظ على المواقع.','setting-note12'));
@@ -1898,14 +1898,14 @@ function publishActivity112(text) {
 window.soraProxyAuditUpdate=(state,total,checked,live,quarantined)=>{
  const previous=auditStatus.state;
  auditStatus={state,total,checked,live,quarantined};
- if(state==='finished'&&previous!=='finished')publishActivity112('اكتمل فحص البروكسيات · استجاب '+live+' من '+total);
+ if(state==='finished'&&previous!=='finished')publishActivity112('اكتمل فحص البروكسيات · استجاب '+live+' من '+checked);
  if(state==='paused'&&previous!=='paused')publishActivity112('توقّف الفحص في الخلفية');
  document.dispatchEvent(new Event('sora-audit-state'));
 };
 function proxyAuditControls(parent){
  const make=(tag,value)=>node(tag,'',value);
  const card=node('div','sora-settings-card');
- const start=make('button','فحص سريع'),full=make('button','فحص كامل'),cancel=make('button','إيقاف');
+ const start=make('button','فحص سريع'),full=make('button','فحص ذكي'),cancel=make('button','إيقاف');
  const status=make('p',''), counts=make('p','');
  const meter=make('progress','');meter.className='audit14';meter.setAttribute('aria-label','تقدم الفحص');
  status.setAttribute('role','status');
@@ -1930,9 +1930,9 @@ function proxyAuditControls(parent){
    paused:'توقّف مؤقتًا في الخلفية.',
    unsupported:'الفحص يحتاج iOS 17 أو أحدث'
   })[state]||'';
-  counts.textContent=busy||state==='finished'?'استجاب '+live+' من '+total+' · مستبعد '+quarantined:'';
+  counts.textContent=busy||state==='finished'?'استجاب '+live+' من '+checked+' · مستبعد '+quarantined:'';
  }
- card.append(make('h3','فحص البروكسيات'),node('p','setting-note12','الفحص السريع يختبر حتى ٩٦ خادمًا. الفحص الكامل يراجع جميع الخوادم المتاحة.'),start,full,cancel,meter,status,counts);parent.append(card);
+ card.append(make('h3','فحص البروكسيات'),node('p','setting-note12','الفحص السريع يختبر حتى ٩٦ خادمًا. الفحص الذكي يختبر حتى ٦٠٠ عنوان ويتوقف عن بدء طلبات جديدة بعد ١٢ استجابة.'),start,full,cancel,meter,status,counts);parent.append(card);
  document.addEventListener('sora-audit-state',render);render();post('status');
  const manual=make('details',''),summary=make('summary','بروكسياتي'),list=make('div','');
  const address=make('input','');address.placeholder='socks5://203.0.113.1:1080';address.dir='ltr';

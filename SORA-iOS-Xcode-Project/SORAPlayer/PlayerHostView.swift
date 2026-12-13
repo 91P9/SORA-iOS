@@ -1,3 +1,4 @@
+import BackgroundTasks
 import SwiftUI
 import WebKit
 import AVFoundation
@@ -250,8 +251,45 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                                   in: nil, in: .page, completionHandler: nil)
     }
 
+    private var task16: BGTask?
+    private var registered16 = false
+    private var scanID16: String { (Bundle.main.bundleIdentifier ?? "com.sora.animeatlas") + ".scan" }
+    private func startActivity16() {
+        guard #available(iOS 26.0, *), UIApplication.shared.applicationState == .active else { return }
+        if !registered16 {
+            registered16 = BGTaskScheduler.shared.register(forTaskWithIdentifier: scanID16, using: .main) { [weak self] task in
+                guard let self, let job = task as? BGContinuedProcessingTask,
+                      ["loading","running"].contains(self.proxyAuditSnapshot.0) else {
+                    task.setTaskCompleted(success: false); return
+                }
+                self.task16 = job
+                job.progress.totalUnitCount = 100
+                job.expirationHandler = { [weak self, weak job] in
+                    DispatchQueue.main.async {
+                        guard let self, let job, self.task16 === job else { return }
+                        self.handleProxyAudit(["action":"cancel"])
+                    }
+                }
+            }
+        }
+        guard registered16 else { return }
+        let request = BGContinuedProcessingTaskRequest(identifier: scanID16, title: "SORA", subtitle: "فحص الاتصال")
+        request.strategy = .fail
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
     private func publishProxyAudit(_ state: String, total: Int, checked: Int, live: Int, quarantined: Int) {
         proxyAuditSnapshot = (state,total,checked,live,quarantined)
+        if #available(iOS 26.0, *), let job = task16 as? BGContinuedProcessingTask {
+            if total > 0 {
+                job.progress.totalUnitCount = Int64(total)
+                job.progress.completedUnitCount = Int64(checked)
+            }
+            if !["loading","running"].contains(state) {
+                task16 = nil
+                job.setTaskCompleted(success: state == "finished")
+            }
+        }
         if state != "loading" && state != "running" { finishBackgroundWork("proxies") }
         home?.callAsyncJavaScript("window.soraProxyAuditUpdate?.(state,total,checked,live,quarantined)",
                                   arguments: ["state": state, "total": total, "checked": checked, "live": live, "quarantined": quarantined],
@@ -267,9 +305,11 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             publishProxyAudit("cancelled", total: 0, checked: 0, live: 0, quarantined: 0)
         case "start", "quick":
             interruptedAuditAction = nil
+            if action == "start" { startActivity16() }
             keepWorking("proxies") { [weak self] in
                 guard let self else { return }
-                self.automaticConnection.cancelProxyAudit()
+                if self.task16 != nil { return }
+                self.automaticConnection.pause16()
                 self.interruptedAuditAction = action
                 let (_,total,checked,live,quarantined) = self.proxyAuditSnapshot
                 self.publishProxyAudit("paused", total: total, checked: checked, live: live, quarantined: quarantined)
@@ -313,7 +353,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private func refreshExtraAd123(force: Bool = false) {
         guard extraAdEnabled123, !extraAdRefreshing123 else { publishExtraAd123(); return }
         let updated = UserDefaults.standard.object(forKey: extraAdUpdatedKey123) as? Date ?? .distantPast
-        guard force || Date().timeIntervalSince(updated) >= 86400 else { return }
+        guard force || Date().timeIntervalSince(updated) >= 43200 else { return }
         guard !baselineCompiling else {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.refreshExtraAd123(force: force) }
             return
@@ -437,7 +477,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             return
         }
         if !force { refreshExtraAd123() }
-        guard force || Date().timeIntervalSince(last) >= 86400 else { return }
+        guard force || Date().timeIntervalSince(last) >= 43200 else { return }
         adRefreshState = "loading"
         publishAdRefresh()
         keepWorking("ad-blocklist") { [weak self] in self?.showActivity("تحديث الحجب بانتظار الرجوع لسورا") }
@@ -881,7 +921,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
     @objc private func hideSourceDock() {
         sourceDockCollapsed = true
-        sourceDockRestore.isHidden = false
+        sourceDockRestore.isHidden = true
         setBrowserDockInset(false)
         UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseInOut]) {
             self.sourceDock.alpha = 0
@@ -1242,6 +1282,28 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             webView?.callAsyncJavaScript("window.soraNativeMenuAction121?.(serial,key)", arguments: ["serial": serial, "key": key],
                                         in: frame, in: .page, completionHandler: nil)
         }
+        if webView === home, payload["presentation"] as? String != "player" {
+            func build(_ entries: [[String: Any]]) -> [UIMenuElement] {
+                entries.compactMap { row -> UIMenuElement? in
+                    guard let title = row["title"] as? String else { return nil }
+                    let icon = UIImage(systemName: row["icon"] as? String ?? "circle")
+                    if let children = row["children"] as? [[String: Any]] {
+                        return UIMenu(title: title, image: icon, children: build(children))
+                    }
+                    guard let key = row["id"] as? String else { return nil }
+                    return UIAction(title: title, image: icon, attributes: row["destructive"] as? Bool == true ? .destructive : [], state: row["selected"] as? Bool == true ? .on : .off) { _ in action(key) }
+                }
+            }
+            let anchor = UIButton(type: .system)
+            anchor.frame = menuAnchor121(payload, from: webView, mainFrame: true)
+            anchor.menu = UIMenu(children: build(rows))
+            anchor.showsMenuAsPrimaryAction = true
+            view.addSubview(anchor)
+            anchor.performPrimaryAction()
+            anchor.isUserInteractionEnabled = false
+            DispatchQueue.main.asyncAfter(deadline: .now()+30) { anchor.removeFromSuperview() }
+            return
+        }
         guard presentedViewController == nil,
               let controller = SoraPlaybackMenu(payload: rows, select: action) else { return }
         if let popover = controller.popoverPresentationController {
@@ -1436,8 +1498,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         barContainer.isHidden = false
         titleLabel.text = url.host ?? "SORA"
         sourceDockRestore.isHidden = true; sourceDock.alpha = 1; sourceDock.transform = .identity; sourceDock.isHidden = false
-        sourceDockCollapsed = false
-        setBrowserDockInset(true)
+        sourceDockCollapsed = true
+        sourceDock.isHidden = true
+        setBrowserDockInset(false)
         browser.load(URLRequest(url: url))
         automaticConnection.preload()
         // A normal navigation is attempted first. Only a detected network/region failure
@@ -1504,9 +1567,17 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
         let player = UIMenu(title: "المشغّل", image: UIImage(systemName: "play.rectangle"), children: [
             action("مشغّل سورا", "play.circle") { $0.browser.evaluateJavaScript("window.soraUseCustom90?.()") },
+            action("مشغّل الآيفون", "iphone") { controller in
+                controller.browser.evaluateJavaScript("window.soraIPhone16?.() ?? false") { [weak controller] value, _ in
+                    if value as? Bool != true { controller?.notice("شغّل الفيديو أولًا. بعض المواقع لا تدعم مشغّل الآيفون.") }
+                }
+            },
             action("مشغّل الموقع", "safari") { $0.browser.evaluateJavaScript("window.soraUseOriginal90?.()") }
         ])
         var network: [UIMenuElement] = [
+            action(sourceDockCollapsed ? "إظهار شريط التنقل" : "إخفاء شريط التنقل", "rectangle.bottomthird.inset.filled") { c in
+                if c.sourceDockCollapsed { c.showSourceDock() } else { c.hideSourceDock() }
+            },
             action("جرّب اتصالًا بديلًا", "arrow.triangle.2.circlepath") { controller in
                 guard let url = controller.browser.url ?? controller.siteRoot else { return }
                 controller.recoveryCount = 0
@@ -1773,7 +1844,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 browser.underPageBackgroundColor = chromeBackground
                 barContainer.isHidden = cinema
                 sourceDock.isHidden = cinema || sourceDockCollapsed
-                sourceDockRestore.isHidden = cinema || !sourceDockCollapsed
+                sourceDockRestore.isHidden = true
                 setBrowserDockInset(!cinema && !sourceDockCollapsed)
                 return
             }
@@ -2105,13 +2176,13 @@ private final class SORAAutomaticConnection {
         }
     }
     func refreshFeedsIfNeeded() {
-        guard Date().timeIntervalSince(cacheDate) >= 6 * 60 * 60 else { return }
+        guard Date().timeIntervalSince(cacheDate) >= 3 * 60 * 60 else { return }
         candidates({ _ in }, forceRefresh: true)
     }
     private func healthID(_ endpoint: Endpoint, scope: String) -> String { scope + "|" + endpoint.key }
     private func observe(_ endpoint: Endpoint, scope: String, success: Bool, elapsed: Double = 0, playback: Bool = false) {
         let now = Date()
-        for key in [healthID(endpoint, scope: scope), healthID(endpoint, scope: "*")] {
+        for key in Set([healthID(endpoint, scope: scope), healthID(endpoint, scope: "*")]) {
             var h = health[key] ?? Health(); h.decay(at: now)
             if success {
                 h.successes = min(30, h.successes + (playback ? 1.5 : 1))
@@ -2425,7 +2496,7 @@ private final class SORAAutomaticConnection {
             for idx in 0..<maxLength {
                 for feed in lists where idx < feed.count {
                     let e = feed[idx]
-                    if seen.insert(e).inserted { merged.append(e) }
+                    if !self.quarantined.contains(e.key) && !self.authDenied.contains(e.authority) && seen.insert(e).inserted { merged.append(e) }
                 }
                 if merged.count >= 24000 { break }
             }
@@ -2488,10 +2559,20 @@ private final class SORAAutomaticConnection {
         auditRunning = true; auditGeneration += 1
         let ticket = auditGeneration
         progress("loading", 0, 0, 0, quarantined.count)
+        if let pending = remaining16, !pending.isEmpty {
+            remaining16 = nil
+            runProxyAudit(pending, quick: quick, generation: ticket, progress: progress)
+            return
+        }
         candidates({ [weak self] endpoints in
             guard let self = self, self.auditGeneration == ticket else { return }
             let ranked = self.ordered(Array(Set(endpoints)), scope: "*", priority: Set(self.manuallyAddedEndpoints), now: Date())
-            let list = quick ? Array(ranked.prefix(96)) : ranked
+            let available = ranked.filter { !self.quarantined.contains($0.key) && !self.authDenied.contains($0.authority) }
+            let cap = quick ? 96 : 600
+            let known = available.filter { (self.health[self.healthID($0, scope: "*")]?.successes ?? 0) > 0 }
+            let best = Array(known.prefix(20))
+            let used = Set(best)
+            let list = best + Array(available.filter { !used.contains($0) }.prefix(cap - best.count))
             guard !list.isEmpty else {
                 self.auditRunning = false
                 progress("finished", 0, 0, 0, self.quarantined.count)
@@ -2501,7 +2582,15 @@ private final class SORAAutomaticConnection {
         }, forceRefresh: !quick)
     }
 
+    private var remaining16: [Endpoint]?
+    private var checkpoint16: (() -> [Endpoint])?
+    func pause16() {
+        let pending = checkpoint16?()
+        cancelProxyAudit()
+        remaining16 = pending
+    }
     func cancelProxyAudit() {
+        remaining16 = nil; checkpoint16 = nil
         guard auditRunning else { return }
         auditGeneration += 1; auditRunning = false
     }
@@ -2511,6 +2600,8 @@ private final class SORAAutomaticConnection {
         let probes = ["https://www.gstatic.com/generate_204", "https://connectivitycheck.gstatic.com/generate_204"]
         var next = 0, running = 0, checked = 0, live = 0
         let total = list.count
+        var completed = Set<Endpoint>()
+        checkpoint16 = { list.filter { !completed.contains($0) } }
         let concurrency = ProcessInfo.processInfo.isLowPowerModeEnabled ? 8 : 20
         let timeout: TimeInterval = quick ? 2.5 : 4
         func publish(_ final: Bool = false) {
@@ -2539,12 +2630,12 @@ private final class SORAAutomaticConnection {
         }
         func launch() {
             guard self.auditGeneration == ticket else { return }
-            while running < concurrency && next < total {
+            while running < concurrency && next < total && live < 12 {
                 let endpoint = list[next]; next += 1; running += 1
                 probe(endpoint, index: 0) { ok, elapsed, authentication in
                     DispatchQueue.main.async {
                         guard self.auditGeneration == ticket else { return }
-                        running -= 1; checked += 1
+                        running -= 1; checked += 1; completed.insert(endpoint)
                         if authentication { self.recordProxyAuthentication(endpoint) }
                         if ok {
                             live += 1; self.auditFailures.removeValue(forKey: endpoint.key)
@@ -2563,7 +2654,8 @@ private final class SORAAutomaticConnection {
                             if failures >= 3 { self.quarantined.insert(endpoint.key) }
                         }
                         if checked < total && checked % (quick ? 4 : 25) == 0 { publish() }
-                        if checked == total {
+                        if checked == total || (live >= 12 && running == 0) {
+                            self.checkpoint16 = nil
                             UserDefaults.standard.set(Array(self.quarantined).sorted(), forKey: self.proxyQuarantineKey)
                             UserDefaults.standard.set(self.auditFailures, forKey: self.proxyAuditFailuresKey)
                             UserDefaults.standard.set(self.auditLastFailure, forKey: self.proxyAuditLastFailureKey)
@@ -2747,7 +2839,7 @@ final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
         let token = generation
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self, weak webView] in
             guard let self, let webView else { return }
-            self.waitForArtwork(webView, token: token, retries: 3)
+            self.waitForArtwork(webView, token: token, retries: 5)
         }
     }
 
@@ -2772,11 +2864,11 @@ final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
           const candidates = [...b.querySelectorAll('main img, article img, img, video[poster], [style*="background-image"], main section')].slice(0,350);
           for (const el of candidates) {
             const rect = el.getBoundingClientRect(),s = getComputedStyle(el);
-            if (rect.width < Math.max(88,innerWidth*.21) || rect.height < 70 || rect.width*rect.height < 9800 ||
+            if (rect.width < Math.max(88,innerWidth*.21) || rect.height < 62 || rect.width*rect.height < 9800 ||
                 rect.bottom < 8 || rect.top > innerHeight*1.45 || s.visibility !== 'visible' || s.display === 'none' || Number(s.opacity) < .2) continue;
             if (el.closest('header, [role="banner"], [data-ad-slot], .ad-banner, [role="dialog"]')) continue;
             if (/\b(?:logo|branding|avatar|favicon)\b/i.test(el.getAttribute('alt') || '')) continue;
-            if (el.tagName === 'IMG' && (!el.complete || el.naturalWidth < 170 || el.naturalHeight < 96)) continue;
+            if (el.tagName === 'IMG' && (!el.complete || el.naturalWidth < 120 || el.naturalHeight < 96)) continue;
             const source = el.currentSrc || el.poster || (s.backgroundImage.startsWith('url(') ? s.backgroundImage : '');
             if (bad(source)) continue;
             if (el.tagName === 'IMG' && el.naturalWidth === el.naturalHeight && el.naturalWidth <= 384) continue;
