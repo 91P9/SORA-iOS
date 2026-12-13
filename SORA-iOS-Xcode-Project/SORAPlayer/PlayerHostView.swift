@@ -1282,7 +1282,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             webView?.callAsyncJavaScript("window.soraNativeMenuAction121?.(serial,key)", arguments: ["serial": serial, "key": key],
                                         in: frame, in: .page, completionHandler: nil)
         }
-        if webView === home, payload["presentation"] as? String != "player" {
+        if #available(iOS 17.4, *), webView === home, payload["presentation"] as? String != "player" {
             func build(_ entries: [[String: Any]]) -> [UIMenuElement] {
                 entries.compactMap { row -> UIMenuElement? in
                     guard let title = row["title"] as? String else { return nil }
