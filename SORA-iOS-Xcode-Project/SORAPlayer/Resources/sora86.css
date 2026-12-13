@@ -671,7 +671,7 @@ body #sora86StudioPreview .sora-studio-item[data-seek] {
  border:0;border-radius:20px;background:transparent;padding:0;
 }
 .sora-studio-item[data-seek]::after {
- content:"";width:100%;height:4px;border-radius:20px;
+ content:"";width:100%;height:var(--track15,4px);border-radius:20px;
  background:linear-gradient(90deg,#fff 0 var(--sora-preview-progress),#9aabbe75 var(--sora-preview-progress) 100%);
 }
 body #sora86StudioPreview [data-sora-control="panel"] {
@@ -1086,3 +1086,40 @@ body #sora86Settings .sora-settings-list>button{padding:6px 12px!important}
 body #sora86Settings .sora-settings-group-title{font-size:13px;color:#c1c6d8;margin-block:10px 3px}
 body .sora-tabs .sora-lens{background:linear-gradient(140deg,#ffffff24,#ffffff0d)!important;box-shadow:inset 0 1px #ffffff39!important;border:var(--rim14)!important}
 body .sora-tabs button[aria-selected=true]{color:var(--sora-tint)!important}
+
+/* Catalog controls share the same touch targets in both layouts. */
+#allView .section-head:has(.sora-fold) h2{display:none}
+body #allView .sora-source-catalog .section-head button.sora-fold{
+ display:flex;align-items:center;gap:9px;order:-1;flex:1;min-width:0;min-height:44px;
+ padding:0;text-align:start;font:700 calc(17px * var(--size13-1,1)) system-ui;color:inherit;white-space:normal;touch-action:manipulation}
+.sora-fold:after{content:'';width:6px;height:6px;flex:none;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(45deg);opacity:.65}
+.sora-fold[aria-expanded=true]:after{transform:rotate(-45deg)}
+#desk15{background:#8882;color:inherit;border:1px solid #ffffff1a;border-radius:50%;width:44px;height:44px;padding:0;font:700 16px system-ui}
+#desk15[aria-pressed=true]{color:var(--sora-tint)}
+.deskMenu{position:fixed;inset:auto;margin:0;padding:6px;border-radius:19px;background:#181a22ed;backdrop-filter:blur(22px);border:1px solid #fff2}
+.deskMenu button{display:block;width:165px;min-height:44px;text-align:start;border:none;background:transparent;color:white}
+.deskSlot{min-width:0;max-width:100%}
+#allView .desk15{--side:clamp(92px,25vw,182px);position:relative;padding-inline-start:calc(var(--side) + 12px)!important}
+#allView .desk15 .deskSlot{position:sticky;top:calc(68px + env(safe-area-inset-top));height:0;z-index:3}
+#allView .desk15 .rail14{position:absolute;inset-inline-end:calc(100% + 10px);width:var(--side);max-width:none;display:flex;flex-direction:column;overflow:auto;max-height:calc(100dvh - 196px);padding:5px;gap:2px;border:1px solid #ffffff14;border-radius:18px;background:#171b24ed}
+#allView .desk15 .rail14 button{width:100%;font-size:12px;white-space:normal;padding:5px;text-align:start;justify-content:flex-start;border:0;background:none;border-radius:13px}
+#allView .desk15 .rail14 button[aria-pressed=true]{background:#ffffff16;color:var(--sora-tint);box-shadow:inset -3px 0 var(--sora-tint)}
+body #allView .desk15 .catalog-tools12:before{font-size:15px}
+body #allView .desk15 .section-head .count{display:none}
+:root[data-sora-layout] #allView .sora-source-catalog.desk15 :is(.grid,#personal):not([data-sora-folded=true]):not([data-section-hidden]):not(.unused14){
+ display:grid!important;grid-auto-flow:row!important;grid-template-columns:repeat(auto-fill,minmax(min(100%,105px),1fr))!important;gap:9px;overflow:visible}
+:root[data-sora-layout] #allView .desk15 .managed-row{width:100%!important;min-width:0!important;margin:0}
+:root[data-sora-layout] #allView .desk15 .managed-row .site{width:100%!important;display:flex!important;flex-direction:column!important;padding:0!important;align-items:stretch}
+:root[data-sora-layout] #allView .desk15 .managed-row .site-visual{width:100%!important;aspect-ratio:1.35!important;height:auto!important;min-height:0!important}
+#allView .desk15 .managed-row .info{padding:6px;min-width:0}
+@media(min-width:670px){
+ :root[data-sora-layout] #allView .sora-source-catalog.desk15 :is(.grid,#personal):not([data-sora-folded=true]){grid-template-columns:repeat(auto-fill,minmax(210px,1fr))!important}
+ :root[data-sora-layout] #allView .desk15 .managed-row .site{flex-direction:row!important;align-items:center;min-height:84px!important}
+ :root[data-sora-layout] #allView .desk15 .managed-row .site-visual{width:88px!important;height:84px!important}
+}
+@media(prefers-reduced-motion:no-preference){
+ .sora-fold:after{transition:transform .22s ease}
+ .deskMenu[open]{animation:deskIn .18s ease-out}
+ @keyframes deskIn{from{opacity:0;transform:scale(.94)}}
+ body .sora-tabs button{transition:color .13s}
+}

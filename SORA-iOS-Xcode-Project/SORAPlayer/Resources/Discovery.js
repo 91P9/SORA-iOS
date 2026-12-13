@@ -21,6 +21,7 @@ window.mountDiscovery14=function({el,txt,safeURL,episodeTitle121,makeEpisodeThum
    if(!b.items.length)continue;
    const pill=txt('button',b.label);
    pill.type='button';
+   pill.dataset.group=b.id;
    pill.onclick=()=>{
     jump.value=b.id;jump.dispatchEvent(new Event('change'));
     jump.selectedIndex=0;
@@ -29,6 +30,7 @@ window.mountDiscovery14=function({el,txt,safeURL,episodeTitle121,makeEpisodeThum
   }
  }
  catalog();
+ window.mountDesk15(rail,tools);
  window.addEventListener('sora-catalog14',catalog);
  const form=el('search94'),field=form.querySelector('input');
  const local=txt('section','','matches14');
@@ -85,3 +87,50 @@ window.mountDiscovery14=function({el,txt,safeURL,episodeTitle121,makeEpisodeThum
  filterLibrary();
 }
 
+
+// A second layout over the same live catalog, including favorites and health.
+window.mountDesk15=function(rail,tools){
+ const catalog=tools.parentElement,slot=document.createElement('div');
+ slot.className='deskSlot';rail.before(slot);slot.append(rail);
+ const button=document.createElement('button');
+ button.id='desk15';button.textContent='•••';button.setAttribute('aria-label','خيارات العرض');
+ tools.append(button);
+ const key='sora.desktop.v15';
+ function display(on){
+  catalog.classList.toggle('desk15',on);
+  button.setAttribute('aria-pressed',String(on));
+  localStorage.setItem(key,on?'1':'0');
+  rail.scrollTo(0,0);
+ }
+ display(localStorage.getItem(key)==='1');
+ button.onclick=()=>{
+  const on=catalog.classList.contains('desk15');
+  const items=[{title:'سطح المكتب',icon:'desktopcomputer',selected:on,action:()=>display(true)},
+   {title:'الهاتف',icon:'iphone',selected:!on,action:()=>display(false)}];
+  if(window.soraPlayerUI112?.native(button,items))return;
+  const menu=document.createElement('dialog');menu.className='deskMenu';
+  for(const item of items){
+   const b=document.createElement('button');b.textContent=(item.selected?'✓ ':'')+item.title;
+   b.onclick=()=>{menu.close();item.action()};menu.append(b);
+  }
+  menu.onclose=()=>menu.remove();menu.onclick=e=>{if(e.target===menu)menu.close()};
+  document.body.append(menu);menu.showModal();
+  const r=button.getBoundingClientRect();
+  menu.style.top=Math.max(8,Math.min(r.bottom,innerHeight-menu.offsetHeight-10))+'px';
+  menu.style.left=Math.max(8,Math.min(r.left,innerWidth-menu.offsetWidth-10))+'px';
+ };
+ let scheduled=false;
+ function mark(){
+  scheduled=false;
+  if(document.body.dataset.page!=='home'||!rail.offsetWidth)return;
+  const buttons=[...rail.children];
+  let active=buttons[0];
+  for(const b of buttons){
+   const head=document.getElementById(b.dataset.group)?.previousElementSibling;
+   if(head&&head.getBoundingClientRect().top<=innerHeight*.32)active=b;
+  }
+  for(const b of buttons)if(b.matches('[aria-pressed=true]')!==(b===active))b.setAttribute('aria-pressed',String(b===active));
+ }
+ function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(mark)}}
+ addEventListener('scroll',schedule,{passive:true});addEventListener('sora-catalog14',schedule);schedule();
+};

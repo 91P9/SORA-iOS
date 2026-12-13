@@ -73,10 +73,18 @@ function saveEpisodes(){try{localStorage.setItem(episodesKey,JSON.stringify(epis
  for(const a of episodes)if((delete a.frame13)&&a.image?.startsWith('data:')){a.image=a.remoteImage||'';if(a.coverType==='frame')a.coverType=''}
  try{localStorage.setItem(episodesKey,JSON.stringify(episodes))}catch{}}
 }
+function episodeKey15(url){
+ try{
+  const u=new URL(url);
+  for(const k of [...u.searchParams.keys()])if(/^(utm_.*|fbclid|gclid)$/i.test(k))u.searchParams.delete(k);
+  if(/^#t=[0-9.,hms]+$/i.test(u.hash))u.hash='';
+  return u.href;
+ }catch{return url}
+}
 window.soraRecordEpisode=entry=>{
  if(!entry||!safeURL(entry.url)||String(entry.url).length>2500)return;
  const url=String(entry.url),host=new URL(url).hostname;
- const old=episodes.find(e=>e.url===url);
+ const old=episodes.find(e=>episodeKey15(e.url)===episodeKey15(url));
  const newTitle=episodeTitle121(entry.title,url);
  const title=old?.title&&(!entry.title||newTitle==='حلقة محفوظة')?episodeTitle121(old.title,url):newTitle;
  let image=safeImage(String(entry.image||''))?String(entry.image):'';
@@ -125,7 +133,7 @@ window.soraRecordProgress = (url, position, duration) => {
  item.duration = duration;
  if(!resumeSelected||item.url!==lastPlaying12)resumeSelected=url;
  lastPlaying12=url;
- episodes = [item, ...episodes.filter(episode => episode !== item)];
+ episodes = [item, ...episodes.filter(episode => episodeKey15(episode.url)!==episodeKey15(url))];
  saveEpisodes();
  if(firstPlay)renderEpisodes();else renderResume();
 };
@@ -135,6 +143,7 @@ function episodeArt(item){
  const frame=item.frame13||item.image;
  const image=[item.image,item.remoteImage,frame].find(x=>x&&safeImage(x)&&!unavailableArt.has(x))||'',remote=item.remoteImage||image;
  if(image&&image===item.frame13)return image;
+ if(item.frame13&&safeImage(item.frame13)&&!unavailableArt.has(item.frame13)&&/(logo|favicon|branding|placeholder)/i.test(remote))return item.frame13;
  if(!safeImage(image)||unavailableArt.has(image))return '';
  if(item.coverType==='frame'){
   if(item.remoteImage&&safeImage(item.remoteImage)&&!unavailableArt.has(item.remoteImage)&&!/(logo|favicon|placeholder|branding)/i.test(item.remoteImage))return item.remoteImage;
@@ -159,7 +168,7 @@ function makeEpisodeThumb(button,episode){
  const source=episodeArt(episode);
  if(!source){fallback();return}
  const image=new Image();
- image.alt='';image.loading='lazy';image.decoding='async';
+ image.alt='';image.loading='lazy';image.decoding='async';image.referrerPolicy='no-referrer';
  image.onerror=()=>{rejectEpisodeArt(source);const alternative=episodeArt(episode);if(alternative&&alternative!==source&&image.getAttribute('src')!==alternative){image.src=alternative;return}image.remove();fallback()};
  image.src=source;button.append(image);
 }
@@ -433,7 +442,7 @@ function setTab86(tab,scroll=true){
  if(value==='search')window.dispatchEvent(new Event('sora-search14'));
  if(before===value)return;
  if(scroll)window.scrollTo({top:tabScroll115.get(value)||0,behavior:'instant'});
- if(!reducedMotion())views[value].animate([{opacity:.78,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:200,easing:'cubic-bezier(.2,.75,.25,1)'});
+ if(!reducedMotion())views[value].animate([{opacity:.78,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:145,easing:'cubic-bezier(.2,.75,.25,1)'});
 }
 // Updating the original function preserves all legacy call-sites (including the native Sources action).
 window.selectTab=setTab86;
@@ -469,7 +478,7 @@ function navGesture() {
   if(!press.drag){
    const dx=Math.abs(x-press.x),dy=Math.abs(y-press.y);
    if(dy>10&&dy>dx){press=null;return}
-   if(dx<4||dx<=dy)return;
+   if(dx<3||dx<=dy)return;
    press.drag=true;
    bar.classList.add('sora-tab-hold');
    lens.style.transition='none';
@@ -1133,6 +1142,12 @@ function manageSettings(parent){const sections=txt('details','','section-fold12'
  if(hidden().includes(e.id))nameBox.append(txt('small',' · مخفي'));
  more.setAttribute('aria-expanded','false');actions.hidden=true;
  more.onclick=()=>{
+  if(window.soraPlayerUI112?.native(more,[
+   {title:'تعديل',icon:'pencil',action:()=>{if(window.webkit?.messageHandlers?.soraSiteForm121){editing={...e};openNativeForm121(more,e)}else edit.click()}},
+   {title:hide.textContent,icon:hidden().includes(e.id)?'eye':'eye.slash',action:()=>hide.click()},
+   {title:'نقل لأعلى',icon:'arrow.up',action:()=>up.click()},
+   {title:'نقل لأسفل',icon:'arrow.down',action:()=>down.click()}
+  ]))return;
   const open=actions.hidden;
   for(const btn of list.querySelectorAll('.more121[aria-expanded=true]')){btn.setAttribute('aria-expanded','false');btn.nextElementSibling.hidden=true}
   actions.hidden=!open;more.setAttribute('aria-expanded',String(open));
@@ -1267,6 +1282,7 @@ function studioSettings(parent){
     node.style.top=Math.max(node.offsetHeight/2+4,Math.min(h-node.offsetHeight/2-4,h*item.y/100))+'px';
    }else{
     Object.assign(node.style,ui.geometry(item,w,h));
+    if(item.id==="seek")node.style.setProperty("--track15",ui.trackHeight(item));
     if(studioMode==='fullPortrait'){
      const pictureHeight=Math.min(h,w*9/16),top=(h-pictureHeight)/2;
      if(['back','play','forward'].includes(item.id)&&item.y===43)node.style.top=(ui.pictureCenter(top,pictureHeight))+'px';
