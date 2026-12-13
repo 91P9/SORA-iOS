@@ -352,7 +352,7 @@ function renderResume() {
  updateSaved();actions.append(play,save,more);info.append(actions);
  const image=episodeArt(episode);
  if(image){
-  const cover=new Image();cover.alt='';cover.decoding='async';cover.className='sora-resume-image';
+  const cover=new Image();cover.alt='';cover.referrerPolicy='no-referrer';cover.decoding='async';cover.className='sora-resume-image';
   cover.onerror=()=>{
    rejectEpisodeArt(cover.getAttribute('src'));
    const fallback=episodeArt(episode);
@@ -1428,7 +1428,35 @@ function applyPageZoom() {
   'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
  window.webkit?.messageHandlers?.soraZoom?.postMessage({allowed});
 }
+function mountPull15(){
+ const hint=txt('div','↻');hint.id='pull15';hint.hidden=true;hint.setAttribute('role','status');document.body.append(hint);
+ let start=null,busy=false,ready=false;
+ const reset=()=>{start=null;ready=false;if(!busy)hint.hidden=true};
+ const home=()=>document.body.dataset.page==='home'&&!document.body.classList.contains('sora-site-active');
+ addEventListener('touchstart',e=>{
+  reset();
+  if(busy||!home()||scrollY>0||e.touches.length!==1||e.target.closest('input,textarea,dialog,.sora-tabs,.rail14,#formPanel'))return;
+  start=e.touches[0];
+ },{passive:true});
+ addEventListener('touchmove',e=>{
+  if(!start)return;
+  const t=e.touches[0],dy=t.clientY-start.clientY,dx=Math.abs(t.clientX-start.clientX);
+  if(e.touches.length!==1||dy< -5||dx>Math.max(10,dy)||!home())return reset();
+  ready=dy>=82;hint.hidden=dy<20;hint.textContent=ready?'أفلت للتحديث':'↻';
+ },{passive:true});
+ addEventListener('touchcancel',reset);
+ addEventListener('touchend',async()=>{
+  if(!ready||!home()||busy)return reset();
+  busy=true;reset();hint.textContent='جارٍ التحديث…';
+  try{
+   const rows=[...document.querySelectorAll('.sora-source-catalog .managed-row')];
+   const urls=[...new Set(rows.filter(n=>n.offsetWidth&&n.getBoundingClientRect().top<innerHeight*1.5).map(n=>n.dataset.siteUrl))].slice(0,8);
+   if(urls.length)await refresh94(urls);else render();
+  }finally{busy=false;reset()}
+ },{passive:true});
+}
 function init(){
+ mountPull15();
  window.mountDiscovery14({
   el,txt,safeURL,episodeTitle121,makeEpisodeThumb,resumeEpisode,
   libraryItems:()=>[...episodes.filter(x=>x.position>=1),...favoriteEpisodes]

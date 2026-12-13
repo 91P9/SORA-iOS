@@ -26,6 +26,7 @@ const assert = require('node:assert/strict');
     await page.locator('#anime').scrollIntoViewIfNeeded();
     await page.waitForTimeout(350);
     await shot('desktop');
+    assert.ok((await page.locator('#anime .site').first().boundingBox()).width>190);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     const fold='.sora-fold[aria-controls="anime"]';
     await tap(fold);await page.waitForTimeout(350);

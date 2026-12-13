@@ -1113,9 +1113,9 @@ body #allView .desk15 .section-head .count{display:none}
 :root[data-sora-layout] #allView .desk15 .managed-row .site-visual{width:100%!important;aspect-ratio:1.35!important;height:auto!important;min-height:0!important}
 #allView .desk15 .managed-row .info{padding:6px;min-width:0}
 @media(min-width:670px){
- :root[data-sora-layout] #allView .sora-source-catalog.desk15 :is(.grid,#personal):not([data-sora-folded=true]){grid-template-columns:repeat(auto-fill,minmax(210px,1fr))!important}
+ :root[data-sora-layout] #allView .sora-source-catalog.desk15 :is(.grid,#personal):not([data-sora-folded=true]):not([data-section-hidden]):not(.unused14){grid-template-columns:repeat(auto-fill,minmax(210px,1fr))!important}
  :root[data-sora-layout] #allView .desk15 .managed-row .site{flex-direction:row!important;align-items:center;min-height:84px!important}
- :root[data-sora-layout] #allView .desk15 .managed-row .site-visual{width:88px!important;height:84px!important}
+ :root[data-sora-layout] #allView .desk15 .managed-row .site .site-visual{width:88px!important;height:84px!important}
 }
 @media(prefers-reduced-motion:no-preference){
  .sora-fold:after{transition:transform .22s ease}
@@ -1123,3 +1123,13 @@ body #allView .desk15 .section-head .count{display:none}
  @keyframes deskIn{from{opacity:0;transform:scale(.94)}}
  body .sora-tabs button{transition:color .13s}
 }
+body:has(.desk15){overflow-x:clip}
+#allView .desk15 .rail14{overscroll-behavior:contain}
+#allView .desk15 .rail14 button{overflow-wrap:anywhere}
+#allView .desk15 .managed-row .sora-personal-menu{right:42px!important;left:auto!important}
+#allView .desk15 .managed-row .favstar{right:4px!important}
+@media(min-width:670px){
+ #allView .desk15 .managed-row .site .info{flex:1;align-self:center}
+ #allView .desk15 .managed-row .site .site-visual{flex:0 0 88px}
+}
+#pull15{position:fixed;top:calc(65px + env(safe-area-inset-top));left:50%;z-index:2500;pointer-events:none;background:#262934ee;border-radius:22px;padding:8px 14px;color:white;font:600 14px system-ui;transform:translateX(-50%)}
