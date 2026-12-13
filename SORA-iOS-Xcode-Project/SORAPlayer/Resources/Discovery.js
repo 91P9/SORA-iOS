@@ -21,7 +21,7 @@ window.mountDiscovery14=function({el,txt,safeURL,episodeTitle121,makeEpisodeThum
    if(!b.items.length)continue;
    const pill=txt('button',b.label);
    pill.type='button';
-   pill.dataset.group=b.id;
+   pill.dataset.group=b.id;pill.dataset.count=b.items.length;
    pill.onclick=()=>{
     jump.value=b.id;jump.dispatchEvent(new Event('change'));
     jump.selectedIndex=0;
@@ -96,7 +96,33 @@ window.mountDesk15=function(rail,tools){
  button.id='desk15';button.textContent='•••';button.setAttribute('aria-label','خيارات العرض');
  tools.append(button);
  const key='sora.desktop.v15';
+ const sidebar=document.createElement("aside");sidebar.id="deskNav17";
+ sidebar.setAttribute("aria-label","تنقل سطح المكتب");
+ const brand=document.createElement("strong");brand.textContent="✦ SORA";
+ const shortcuts=document.createElement("div"),groups17=document.createElement("div");
+ shortcuts.className="short17";groups17.className="sections17";
+ sidebar.append(brand,shortcuts,groups17);document.body.append(sidebar);
+ function entry(parent,symbol,label,action){
+  const b=document.createElement("button"),icon=document.createElement("span");
+  icon.textContent=symbol;icon.setAttribute("aria-hidden","true");
+  b.append(icon,label);b.type="button";b.onclick=action;parent.append(b);return b;
+ }
+ for(const [tab,symbol,name] of [['home','⌂','الرئيسية'],['recent','▤','المكتبة'],['fav','♡','المفضلة'],['search','⌕','البحث'],['settings','⚙','الإعدادات']]){
+  const b=entry(tab==='settings'?sidebar:shortcuts,symbol,name,()=>window.selectTab(tab));
+  b.setAttribute('aria-pressed',String(tab==='home'));
+ }
+ function sync17(){
+  const old=groups17.scrollTop;groups17.replaceChildren();
+  for(const original of rail.children){
+   const b=entry(groups17,'◈',original.textContent,()=>original.click());
+   const count=document.createElement('small');count.textContent=original.dataset.count||'';b.append(count);
+   b.setAttribute('aria-pressed',original.getAttribute('aria-pressed')||'false');
+  }
+  groups17.scrollTop=old;
+ }
+ new MutationObserver(sync17).observe(rail,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-pressed']});sync17();
  function display(on){
+  document.body.classList.toggle('workspace17',on);
   catalog.classList.toggle('desk15',on);
   button.setAttribute('aria-pressed',String(on));
   localStorage.setItem(key,on?'1':'0');

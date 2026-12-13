@@ -251,6 +251,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                                   in: nil, in: .page, completionHandler: nil)
     }
 
+    private var scanMode17 = ""
     private var task16: BGTask?
     private var registered16 = false
     private var scanID16: String { (Bundle.main.bundleIdentifier ?? "com.sora.animeatlas") + ".scan" }
@@ -263,7 +264,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                     task.setTaskCompleted(success: false); return
                 }
                 self.task16 = job
-                job.progress.totalUnitCount = 100
+                self.scanMode17 = "يدعم المتابعة بالخلفية"
+                self.handleProxyAudit(["action":"status"])
+                if job.progress.totalUnitCount <= 0 { job.progress.totalUnitCount = 100 }
                 job.expirationHandler = { [weak self, weak job] in
                     DispatchQueue.main.async {
                         guard let self, let job, self.task16 === job else { return }
@@ -275,7 +278,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         guard registered16 else { return }
         let request = BGContinuedProcessingTaskRequest(identifier: scanID16, title: "SORA", subtitle: "فحص الاتصال")
         request.strategy = .fail
-        try? BGTaskScheduler.shared.submit(request)
+        do {
+            try BGTaskScheduler.shared.submit(request)
+            scanMode17 = "بانتظار موافقة النظام"
+        } catch { scanMode17 = "داخل التطبيق · تعذّر تمديد وقت الخلفية" }
     }
 
     private func publishProxyAudit(_ state: String, total: Int, checked: Int, live: Int, quarantined: Int) {
@@ -291,8 +297,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             }
         }
         if state != "loading" && state != "running" { finishBackgroundWork("proxies") }
-        home?.callAsyncJavaScript("window.soraProxyAuditUpdate?.(state,total,checked,live,quarantined)",
-                                  arguments: ["state": state, "total": total, "checked": checked, "live": live, "quarantined": quarantined],
+        home?.callAsyncJavaScript("window.soraProxyAuditUpdate?.(state,total,checked,live,quarantined,mode)",
+                                  arguments: ["mode": scanMode17, "state": state, "total": total, "checked": checked, "live": live, "quarantined": quarantined],
                                   in: nil, in: .page, completionHandler: nil)
     }
 
@@ -304,6 +310,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             automaticConnection.cancelProxyAudit()
             publishProxyAudit("cancelled", total: 0, checked: 0, live: 0, quarantined: 0)
         case "start", "quick":
+            guard !["loading","running"].contains(proxyAuditSnapshot.0) else { return }
+            scanMode17 = "داخل التطبيق"
             interruptedAuditAction = nil
             if action == "start" { startActivity16() }
             keepWorking("proxies") { [weak self] in
@@ -1512,7 +1520,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
     }
 
-    private func retryWithAlternative(_ url: URL, validationURL: URL? = nil, media: Bool = false, playbackFailure: Bool = false) {
+    private func retryWithAlternative(_ url: URL, validationURL: URL? = nil, media: Bool = false, playbackFailure: Bool = false, position: Double? = nil) {
         guard !browser.isHidden, !recoveryRunning, recoveryCount < 6,
               !isBlockedURL(url), !isBlockedURL(validationURL) else { return }
         recoveryRunning = true
@@ -1531,6 +1539,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 self.pageLoaded = false
                 self.browser.stopLoading()
                 self.pendingPageURL = url
+                if playbackFailure, let position, position.isFinite, position > 1, self.browser.url == url {
+                    self.resumeRequest = (url, position)
+                }
                 self.browser.load(URLRequest(url: url))
             } else {
                 if !self.pageLoaded { self.titleLabel.text = "SORA" }
@@ -1542,7 +1553,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                         guard let self = self, self.pageGeneration == generation,
                               self.recoveryCount == attempt, !self.recoveryRunning,
                               !self.browser.isHidden, UIApplication.shared.applicationState == .active else { return }
-                        self.retryWithAlternative(url, validationURL: validationURL, media: media, playbackFailure: playbackFailure)
+                        self.retryWithAlternative(url, validationURL: validationURL, media: media, playbackFailure: playbackFailure, position: position)
                     }
                 }
             }
@@ -1685,6 +1696,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 automaticConnection.reportHealthyPlayback()
             } else if !recoveryRunning && (mediaRecoveryKey == nil || mediaRecoveryKey == key) {
                 mediaRecoveryKey = nil; recoveryCount = 0; automaticConnection.markCurrentHealthy()
+                automaticConnection.reportHealthyPlayback()
             }
             return
         }
@@ -1707,7 +1719,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             return url
         }
         lastMediaRecovery = Date(); mediaRecoveryKey = key
-        retryWithAlternative(page, validationURL: mediaURL ?? frameURL, media: mediaURL != nil, playbackFailure: true)
+        retryWithAlternative(page, validationURL: mediaURL ?? frameURL, media: mediaURL != nil, playbackFailure: true, position: body["position"] as? Double)
     }
     private func handleSearchRequest(_ body: Any) {
         guard let request = body as? [String: String], let id = request["id"],
@@ -1876,7 +1888,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         titleLabel.text = browser.url?.host ?? "سورا"
         browser.scrollView.pinchGestureRecognizer?.isEnabled = zoomAllowed
         syncCatalog()
-        if let request = resumeRequest, browser.url?.host == request.url.host, browser.url?.path == request.url.path {
+        if let request = resumeRequest, browser.url?.host == request.url.host, browser.url?.path == request.url.path, browser.url?.query == request.url.query {
             resumeRequest = nil
             browser.callAsyncJavaScript("window.soraResumeEpisode?.(position)", arguments: ["position": request.position],
                                         in: nil, in: .page, completionHandler: nil)
@@ -2419,11 +2431,14 @@ private final class SORAAutomaticConnection {
     private func accepted(code: Int, data: Data, mime: String, media: Bool) -> Bool {
         guard (200...299).contains(code), !data.isEmpty else { return false }
         let body = String(decoding: data.prefix(16000), as: UTF8.self).lowercased()
-        let indicators = ["cf-chl-", "just a moment...", "not available in your country",
+        let indicators = ["an error occurred in the server components render", "502 bad gateway", "503 service unavailable", "cf-chl-", "just a moment...", "not available in your country",
                           "not available in your region", "geo-blocked", "geoblocked",
                           "region restricted", "access denied"]
         guard !indicators.contains(where: body.contains) else { return false }
-        if !media { return true }
+        if !media {
+            let clean = body.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !clean.isEmpty && clean != "<html></html>" && clean != "<html><body></body></html>"
+        }
         let type = mime.lowercased()
         if type.contains("text/html") || body.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<html") { return false }
         return type.hasPrefix("video/") || type.hasPrefix("audio/") || type.contains("mpegurl") ||
@@ -2559,9 +2574,9 @@ private final class SORAAutomaticConnection {
         auditRunning = true; auditGeneration += 1
         let ticket = auditGeneration
         progress("loading", 0, 0, 0, quarantined.count)
-        if let pending = remaining16, !pending.isEmpty {
+        if let pending = remaining16, !pending.items.isEmpty {
             remaining16 = nil
-            runProxyAudit(pending, quick: quick, generation: ticket, progress: progress)
+            runProxyAudit(pending.items, quick: quick, generation: ticket, progress: progress, previous: pending.checked, successes: pending.live)
             return
         }
         candidates({ [weak self] endpoints in
@@ -2572,7 +2587,15 @@ private final class SORAAutomaticConnection {
             let known = available.filter { (self.health[self.healthID($0, scope: "*")]?.successes ?? 0) > 0 }
             let best = Array(known.prefix(20))
             let used = Set(best)
-            let list = best + Array(available.filter { !used.contains($0) }.prefix(cap - best.count))
+            let rest = available.filter { !used.contains($0) }
+            let fixed = min(rest.count, quick ? 24 : 100)
+            let pool = Array(rest.dropFirst(fixed))
+            let cursorKey = quick ? "sora.quickCursor17" : "sora.smartCursor17"
+            let start = UserDefaults.standard.integer(forKey: cursorKey) % max(1, pool.count)
+            let count = min(pool.count, cap - best.count - fixed)
+            let rotated = (0..<count).map { pool[(start + $0) % pool.count] }
+            UserDefaults.standard.set((start + count) % max(1, pool.count), forKey: cursorKey)
+            let list = best + Array(rest.prefix(fixed)) + rotated
             guard !list.isEmpty else {
                 self.auditRunning = false
                 progress("finished", 0, 0, 0, self.quarantined.count)
@@ -2582,8 +2605,8 @@ private final class SORAAutomaticConnection {
         }, forceRefresh: !quick)
     }
 
-    private var remaining16: [Endpoint]?
-    private var checkpoint16: (() -> [Endpoint])?
+    private var remaining16: (items: [Endpoint], checked: Int, live: Int)?
+    private var checkpoint16: (() -> (items: [Endpoint], checked: Int, live: Int))?
     func pause16() {
         let pending = checkpoint16?()
         cancelProxyAudit()
@@ -2596,12 +2619,12 @@ private final class SORAAutomaticConnection {
     }
 
     private func runProxyAudit(_ list: [Endpoint], quick: Bool, generation ticket: Int,
-                               progress: @escaping (_ state: String, _ total: Int, _ checked: Int, _ live: Int, _ quarantined: Int) -> Void) {
+                               progress: @escaping (_ state: String, _ total: Int, _ checked: Int, _ live: Int, _ quarantined: Int) -> Void, previous: Int = 0, successes: Int = 0) {
         let probes = ["https://www.gstatic.com/generate_204", "https://connectivitycheck.gstatic.com/generate_204"]
-        var next = 0, running = 0, checked = 0, live = 0
-        let total = list.count
+        var next = 0, running = 0, checked = previous, live = successes
+        let total = previous + list.count
         var completed = Set<Endpoint>()
-        checkpoint16 = { list.filter { !completed.contains($0) } }
+        checkpoint16 = { (list.filter { !completed.contains($0) }, checked, live) }
         let concurrency = ProcessInfo.processInfo.isLowPowerModeEnabled ? 8 : 20
         let timeout: TimeInterval = quick ? 2.5 : 4
         func publish(_ final: Bool = false) {
@@ -2630,7 +2653,7 @@ private final class SORAAutomaticConnection {
         }
         func launch() {
             guard self.auditGeneration == ticket else { return }
-            while running < concurrency && next < total && live < 12 {
+            while running < concurrency && next < list.count && live < 12 {
                 let endpoint = list[next]; next += 1; running += 1
                 probe(endpoint, index: 0) { ok, elapsed, authentication in
                     DispatchQueue.main.async {
@@ -2667,7 +2690,8 @@ private final class SORAAutomaticConnection {
                 }
             }
         }
-        progress("running", total, 0, 0, quarantined.count)
+        progress("running", total, checked, live, quarantined.count)
+        if live >= 12 { checkpoint16 = nil; auditRunning = false; publish(true); return }
         launch()
     }
 

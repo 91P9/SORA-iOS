@@ -1155,3 +1155,35 @@ body #sora86Settings .sora-settings-card:has(button[role=switch]) h3{margin:0;fo
 body #allView .desk15 .section-head button.sora-fold{font-size:14px;min-height:36px}
 #allView .desk15 .managed-row .sora-dot{bottom:3px;right:9px;width:5px;height:5px}
 body .sora-resume-button img.sora-resume-image{object-fit:cover;object-position:center 32%}
+
+/* Independent scrolling navigation, with screen space reserved outside the catalog. */
+#deskNav17{display:none}
+@media (orientation:landscape) and (min-width:620px){
+ body.workspace17[data-page=home]{--left17:max(12px,env(safe-area-inset-left));--nav17:clamp(168px,23vw,218px)}
+ body.workspace17[data-page=home] main{margin-left:calc(var(--left17) + var(--nav17) + 10px)!important;margin-right:max(10px,env(safe-area-inset-right))!important;width:auto!important;max-width:none!important;padding:0 6px 24px!important}
+ body.workspace17[data-page=home] .sora-tabs,body.workspace17[data-page=home] .deskSlot{display:none!important}
+ body.workspace17[data-page=home] #deskNav17{display:flex;flex-direction:column;position:fixed;left:var(--left17);top:max(9px,env(safe-area-inset-top));bottom:max(9px,env(safe-area-inset-bottom));width:var(--nav17);z-index:22;background:linear-gradient(155deg,#222c3bec,#11131ef2);border:1px solid #ffffff19;border-radius:21px;padding:10px;gap:6px;overflow:hidden;backdrop-filter:blur(18px)}
+ #deskNav17 strong{font:700 14px system-ui;letter-spacing:3px;text-align:left;color:var(--sora-tint);padding:3px 8px}
+ #deskNav17 .short17{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+ body #deskNav17 button{display:flex;align-items:center;gap:6px;justify-content:flex-start;min-height:36px;height:auto;min-width:0;margin:0;padding:5px 7px;border:0;border-radius:11px;background:#060b1766;font:550 11px system-ui;text-align:start;color:#f5f6ff;white-space:normal}
+ #deskNav17 button span{color:var(--sora-tint);font-size:15px}
+ #deskNav17 button small{margin-inline-start:auto;color:#a6b6c9}
+ #deskNav17 button:active{transform:scale(.97)}
+ body #deskNav17 .sections17{display:block;overflow-y:auto;overscroll-behavior:contain;flex:1;min-height:0;border-block:1px solid #ffffff10;padding-block:4px}
+ body #deskNav17 .sections17 button{background:transparent;width:100%}
+ body #deskNav17 button[aria-pressed=true]{color:var(--sora-tint);background:#80dfd019;box-shadow:inset 0 0 0 1px #80dfd056}
+ body.workspace17 #allView .sora-source-catalog.desk15{padding-inline:0!important}
+ body.workspace17 #allView .desk15 .managed-row .site{border-radius:14px!important;background:#161b27e8!important;box-shadow:none!important}
+ body.workspace17 #allView .desk15 .managed-row .site .info small{display:block!important;font:11px system-ui;opacity:.68;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ body.workspace17 #allView .desk15 .section-head{min-height:36px!important;margin-block:4px!important}
+ body.workspace17 #allView #soraResume .sora-resume-button{max-height:166px!important;min-height:130px!important}
+}
+body.sora-subpage #sora86Settings .sora-settings-content{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+body.sora-subpage #sora86Settings .sora-settings-content>.sora-settings-card{box-sizing:border-box;width:100%;margin-block:0!important;padding:11px 13px!important;border-radius:17px!important;box-shadow:none;gap:7px}
+body.sora-subpage #sora86Settings .sora-settings-content>.sora-settings-card h3{font-size:calc(15px * var(--size13-1,1));margin-block:1px 5px}
+body.sora-subpage #sora86Settings .sora-settings-card:not(.sora-studio) button:not(.help12,.sora-theme,.more121,.sora-fold){font-size:calc(13px * var(--size13-1,1));padding:6px 10px;min-height:38px;border-radius:12px}
+body #sora86Settings .sora-studio .segments12{padding:3px;margin:0;border-radius:12px}
+body #sora86Settings .sora-studio .segments12 button{min-height:34px;padding:4px 9px;font-size:13px}
+body #sora86Settings .sora-studio .sora-studio-toolbar{margin-block:6px}
+body .sora-resume-button{touch-action:pan-y pinch-zoom;-webkit-touch-callout:none}
+body .sora-watch-reel{overscroll-behavior-x:contain;scroll-snap-type:x proximity}

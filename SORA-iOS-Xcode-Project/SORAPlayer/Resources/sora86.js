@@ -272,7 +272,7 @@ function attachResumePan114(card,move,previewArt){
   const x=event.clientX-drag.x;
   const active=drag.active||Math.abs(x)>Math.abs(event.clientY-drag.y)*1.35&&Math.abs(x)>12;
   if(active)ignoreClickUntil=performance.now()+350;
-  const quick=event.timeStamp-drag.time<280&&Math.abs(x)>28;
+  const quick=event.timeStamp-drag.time<250&&Math.abs(x)>16;
   clear();
   if(active&&(Math.abs(x)>Math.max(44,card.clientWidth*.13)||quick))move(x>0?1:-1);
  });
@@ -440,7 +440,10 @@ function setTab86(tab,scroll=true){
  navIndex=mainTabs115.indexOf(value);setNavPosition(navIndex);
  if(value==='home')scheduleResumeFade114();
  if(value==='search')window.dispatchEvent(new Event('sora-search14'));
- if(before===value)return;
+ if(before===value){
+  if(scroll)window.scrollTo({top:0,behavior:reducedMotion()?'instant':'smooth'});
+  return;
+ }
  if(scroll)window.scrollTo({top:tabScroll115.get(value)||0,behavior:'instant'});
  if(!reducedMotion())views[value].animate([{opacity:.78,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:145,easing:'cubic-bezier(.2,.75,.25,1)'});
 }
@@ -1169,7 +1172,7 @@ function studioItems(){return studioDraft.modes[studioMode]||[]}
 function pushUndo(){studioHistory.push(clone(studioDraft));if(studioHistory.length>35)studioHistory.shift();studioFuture.length=0}
 function studioSettings(parent){
  const ui=window.soraPlayerUI112;
- studioHistory=[];studioFuture=[];studioDraft=clone(studio);studioSelected=null;
+ studioSelected=null;
  let editingLayout=false,playing=false,muted=false,locked=false,position=485,captions=true,menuPath=[];
  const tools=boxCard(parent);
  tools.classList.add('sora-studio');
@@ -1238,11 +1241,11 @@ function studioSettings(parent){
  save.onclick=()=>{
   studioDraft.popup94=studio.popup94;
   try{localStorage.setItem(studioKey,JSON.stringify(studioDraft))}catch{alert('تعذر حفظ التصميم');return}
-  studio=clone(studioDraft);
+  studio=clone(studioDraft);studioHistory=[];studioFuture=[];
   try{window.webkit?.messageHandlers?.soraPreferences?.postMessage(JSON.stringify(studio))}catch{}
   themeApply();close();
  };
- cancel.onclick=close;
+ cancel.onclick=()=>{studioDraft=clone(studio);studioHistory=[];studioFuture=[];close()};
  const demos={
   speed:['0.5×','0.75×','1×','1.25×','1.5×','1.75×','2×'],
   quality:['تلقائي','1080p','720p'],
@@ -1281,7 +1284,7 @@ function studioSettings(parent){
     node.style.left=Math.max(width/2+6,Math.min(w-width/2-6,w*item.x/100))+'px';
     node.style.top=Math.max(node.offsetHeight/2+4,Math.min(h-node.offsetHeight/2-4,h*item.y/100))+'px';
    }else{
-    Object.assign(node.style,ui.geometry(item,w,h));
+    Object.assign(node.style,ui.geometry(item,w,h,studioMode,studioItems()));
     if(item.id==="seek")node.style.setProperty("--track15",ui.trackHeight(item));
     if(studioMode==='fullPortrait'){
      const pictureHeight=Math.min(h,w*9/16),top=(h-pictureHeight)/2;
@@ -1895,9 +1898,9 @@ function publishActivity112(text) {
  badge.textContent=text;
  if(text)activityTimer12=setTimeout(()=>{badge.hidden=true},3200);
 }
-window.soraProxyAuditUpdate=(state,total,checked,live,quarantined)=>{
+window.soraProxyAuditUpdate=(state,total,checked,live,quarantined,mode="")=>{
  const previous=auditStatus.state;
- auditStatus={state,total,checked,live,quarantined};
+ auditStatus={state,total,checked,live,quarantined,mode};
  if(state==='finished'&&previous!=='finished')publishActivity112('اكتمل فحص البروكسيات · استجاب '+live+' من '+checked);
  if(state==='paused'&&previous!=='paused')publishActivity112('توقّف الفحص في الخلفية');
  document.dispatchEvent(new Event('sora-audit-state'));
@@ -1930,7 +1933,9 @@ function proxyAuditControls(parent){
    paused:'توقّف مؤقتًا في الخلفية.',
    unsupported:'الفحص يحتاج iOS 17 أو أحدث'
   })[state]||'';
-  counts.textContent=busy||state==='finished'?'استجاب '+live+' من '+checked+' · مستبعد '+quarantined:'';
+  if(busy&&auditStatus.mode)status.textContent+=' · '+auditStatus.mode;
+  if(state==='finished'&&!live)status.textContent=checked?'لم يستجب أي خادم':'لا توجد عناوين متاحة';
+  counts.textContent=busy||state==='finished'||state==='paused'?'استجاب '+live+' من '+checked+' · مستبعد '+quarantined:'';
  }
  card.append(make('h3','فحص البروكسيات'),node('p','setting-note12','الفحص السريع يختبر حتى ٩٦ خادمًا. الفحص الذكي يختبر حتى ٦٠٠ عنوان ويتوقف عن بدء طلبات جديدة بعد ١٢ استجابة.'),start,full,cancel,meter,status,counts);parent.append(card);
  document.addEventListener('sora-audit-state',render);render();post('status');

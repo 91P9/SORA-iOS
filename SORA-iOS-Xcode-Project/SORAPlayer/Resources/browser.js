@@ -176,13 +176,18 @@ window.soraPlayerUI112 = (() => {
  }
  function transportGlyph(kind){const NS="http://www.w3.org/2000/svg";const svg=document.createElementNS(NS,'svg');svg.setAttribute('viewBox','0 0 40 40');svg.setAttribute('width',kind==='play'||kind==='pause'?'20':'22');svg.setAttribute('height',kind==='play'||kind==='pause'?'20':'22');svg.setAttribute('aria-hidden','true');const path=(d,fill='none',stroke='white',w=2.5)=>{const el=document.createElementNS(NS,'path');for(const [k,v] of Object.entries({d,fill,stroke,'stroke-width':w,'stroke-linecap':'round','stroke-linejoin':'round'}))el.setAttribute(k,v);svg.append(el)};if(kind==='play'){path('M13 7 L32 20 L13 33 Z','white','none');}else if(kind==='pause'){path('M15 8V32 M25 8V32','none','white',5)}else{const back=kind==='back';path(back?'M10 10 A14 14 0 1 1 7 25 M10 3 L10 10 L17 10':'M30 10 A14 14 0 1 0 33 25 M30 3 L30 10 L23 10');const t=document.createElementNS(NS,'text');t.setAttribute('x','20');t.setAttribute('y','26');t.setAttribute('fill','white');t.setAttribute('font-size','15');t.setAttribute('font-weight','600');t.setAttribute('text-anchor','middle');t.textContent='10';svg.append(t)}return svg}
  function captionSize(item,height){return Math.round(Math.max(11,Math.min(38,Number(item.h)||18,height*.13)))}
- function geometry(item,width,height) {
+ function geometry(item,width,height,mode="",items=[]) {
+  const bar=items.find(n=>n.id==="seek");
+  const wide=mode.endsWith("Landscape") && bar && Math.abs(bar.x-50)<2 && bar.w>=200;
+  if(wide && item.id==="seek")item={...item,x:50,y:Math.min(85,item.y)};
+  if(wide && ["elapsed","remaining"].includes(item.id)&&item.y>=bar.y-2)
+   item={...item,x:item.id==="elapsed"?9:91,y:94};
   const cap=(value,low,high)=>Math.max(low,Math.min(high,value));
   const seek=item.id==='seek';
   const transport=['back','play','forward'].includes(item.id);
   const maxHeight=height*(item.id==='play' ? .25 : transport ? .22 : .18);
   const h=cap(Number(item.h)||36,6,Math.max(6,Math.min(100,maxHeight)));
-  const w=cap(seek&&width>=500&&item.x===50&&item.w>=220?width*.78:seek&&item.w===221?Math.max(40,width*.78-64):Number(item.w)||36,10,Math.max(10,seek?width*.86:Math.min(360,width*.95,transport?h*1.3:360)));
+  const w=cap(seek&&wide?width*.90:seek&&item.w===221?Math.max(40,width*.78-64):Number(item.w)||36,10,Math.max(10,seek?width*.92:Math.min(360,width*.95,transport?h*1.3:360)));
   return {width:w+'px',height:h+'px',
    left:cap(width*(Number(item.x)||0)/100,w/2,width-w/2)+'px',
    top:cap(height*(Number(item.y)||0)/100,h/2,height-h/2)+'px'};
@@ -271,7 +276,12 @@ if(topFrame)for(const n of ['gesturestart','gesturechange','gestureend'])addEven
 // Native WKContentRuleList filters requests without changing site API semantics.
 // Do not override fetch, XHR, DOM insertion or resource setters: players can depend on their native behavior.
 let clickTime=0;document.addEventListener('pointerdown',e=>{if(e.isTrusted)clickTime=Date.now()},{capture:true,passive:true});
-try{const op=window.open;window.open=function(u,...args){if(bad(u)||(Date.now()-clickTime>650&&!navigator.userActivation?.isActive)||popupLikelyAd(u))return null;return op.call(window,u,...args)}}catch{}
+try{const op=window.open;window.open=function(u,...args){if(bad(u)||(Date.now()-clickTime>650&&!navigator.userActivation?.isActive)||popupLikelyAd(u))return null;if(u&&Date.now()-clickTime<650&&window===top){
+ const dest=new URL(u,location.href);
+ if(dest.origin===location.origin&&/\b(?:episode|watch|play|episodes|ep)\b|حلقة/i.test(decodeURI(dest.pathname))){
+  location.assign(dest.href);return window
+ }
+}return op.call(window,u,...args)}}catch{}
 document.addEventListener('click',e=>{const a=e.target?.closest?.('a[href]');if(!a)return;if(bad(a.href)||(a.target==='_blank'&&popupLikelyAd(a.href))){e.preventDefault();e.stopImmediatePropagation()}else if(a.target==='_blank'&&!a.download&&a.origin===location.origin)a.target='_self'},true);
 // Light cleanup, inspect only newly inserted nodes. No full DOM scan on every mutation.
  function cleanup(n){if(n.nodeType!==1)return;
@@ -572,8 +582,8 @@ function studioApply(host){
     if(!p){n.style.display='none';return}
     n.style.display='';n.style.setProperty('position','absolute','important');
     const portraitFullscreen=mode==='fullPortrait';
-    const rect=ui.geometry(p,host.clientWidth,host.clientHeight);
-    if(id==='seek')n.style.setProperty('--track15',ui.trackHeight(p));
+    const rect=ui.geometry(p,host.clientWidth,host.clientHeight,mode,rules);
+    if(id==='seek'){n.style.setProperty('--track15',ui.trackHeight(p));n.style.setProperty('max-width','none','important');rect.height=Math.max(23,parseFloat(rect.height))+'px'}
     if(portraitFullscreen&&['back','play','forward'].includes(id)&&p.y===43)rect.top='var(--sora-picture-center)';
     for(const [key,value] of Object.entries(rect))n.style.setProperty(key,value,'important');
     n.style.setProperty('transform','translate(-50%,-50%)','important');
@@ -1228,7 +1238,7 @@ const states=new WeakMap(), known=new Set();let timer=0,lastReport=0,lastSuccess
 const nonce=Math.random().toString(36).slice(2,10);
 function visible(v){const r=v.getBoundingClientRect(),style=getComputedStyle(v);return r.width>=100&&r.height>=65&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth&&!v.ended&&style.visibility!=='hidden'&&style.display!=='none'&&style.opacity!=='0';}
 function track(v){let t=states.get(v);if(!t){t={id:nonce+'-'+(++serial),intent:false,at:Date.now(),time:v.currentTime||0,reported:false,reportAt:0,started:false,touched:0,initial:false};states.set(v,t)}known.add(v);return t;}
-function tell(v,kind){try{window.webkit?.messageHandlers?.soraMedia?.postMessage({kind,videoID:track(v).id,source:v.currentSrc||v.src||'',code:v.error?.code||0})}catch{}}
+function tell(v,kind){try{window.webkit?.messageHandlers?.soraMedia?.postMessage({kind,position:Number.isFinite(v.currentTime)?v.currentTime:0,videoID:track(v).id,source:v.currentSrc||v.src||'',code:v.error?.code||0})}catch{}}
 function send(v,kind){const now=Date.now();if(!visible(v)||document.hidden||now-lastReport<20000)return;lastReport=now;const t=track(v);t.reported=true;t.reportAt=now;tell(v,kind)}
 function event(e){const v=e.composedPath?.().find(x=>x instanceof HTMLVideoElement)||e.target;if(!(v instanceof HTMLVideoElement)||!visible(v))return;const t=track(v),now=Date.now();switch(e.type){
 case 'play':t.intent=true;t.initial=!t.started;t.at=now;t.time=v.currentTime||0;t.reported=false;break;
