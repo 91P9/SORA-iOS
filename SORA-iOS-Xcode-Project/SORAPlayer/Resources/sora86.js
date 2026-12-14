@@ -487,7 +487,7 @@ function setTab86(tab,scroll=true){
  const views={home:el('allView'),recent:el('soraLibrary115'),search:el('soraSearchView115'),settings:el('sora86Settings')};
  el('homeView').hidden=true;
  for(const [key,page] of Object.entries(views))page.hidden=key!==value;
- if(value==='recent')setLibraryPane115(tab==='fav'?'fav':el('deskNav17')?.offsetWidth?'recent':libraryPane115);
+ if(value==='recent')setLibraryPane115(tab==='fav'?'fav':'recent');
  for(const button of document.querySelectorAll('.sora-tabs [data-tab]')){
   button.setAttribute('aria-selected',String(button.dataset.tab===value));
  }
