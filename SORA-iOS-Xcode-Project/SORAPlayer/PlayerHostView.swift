@@ -67,6 +67,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var pageLoaded = false
     private var pendingPageURL: URL?
     private var pageGeneration = 0
+    private var lastAssist17 = Date.distantPast
     private var lastMediaRecovery = Date.distantPast
     private var mediaRecoveryKey: String?
     private let session: URLSession = {
@@ -297,8 +298,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             }
         }
         if state != "loading" && state != "running" { finishBackgroundWork("proxies") }
-        home?.callAsyncJavaScript("window.soraProxyAuditUpdate?.(state,total,checked,live,quarantined,mode)",
-                                  arguments: ["mode": scanMode17, "state": state, "total": total, "checked": checked, "live": live, "quarantined": quarantined],
+        home?.callAsyncJavaScript("window.soraProxyAuditUpdate?.(state,total,checked,live,quarantined,mode,details)",
+                                  arguments: ["mode": scanMode17, "details": automaticConnection.auditDetails, "state": state, "total": total, "checked": checked, "live": live, "quarantined": quarantined],
                                   in: nil, in: .page, completionHandler: nil)
     }
 
@@ -434,7 +435,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         compileShield(cache, extra: extra) { completion?($0) }
     }
 
-    private func domainShieldRule(_ hostname: String) -> [String: Any] {
+    nonisolated private static func domainShieldRule(_ hostname: String) -> [String: Any] {
         let escaped = NSRegularExpression.escapedPattern(for: hostname)
         return ["trigger": ["url-filter": "^https?://([^/:@?#]+\\.)?" + escaped + "[/:?#]"], "action": ["type": "block"]]
     }
@@ -448,24 +449,42 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     private func compileShield(_ remote: [String], extra: [String]? = nil, completion: @escaping (Bool) -> Void) {
-        let domains = Set(Self.nativeAdHosts).union(remote).union(extraAdEnabled123 ? extra ?? extraAdHosts123 : [])
-        let rules = domains.sorted().map(domainShieldRule)
-        guard let payload = try? JSONSerialization.data(withJSONObject: rules),
-              let encoded = String(data: payload, encoding: .utf8) else { completion(false); return }
+        // A baseline refresh and the optional filter can finish downloading together.
+        // Serialize commits and keep the last good rules active throughout.
+        guard !baselineCompiling else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                self?.compileShield(remote, extra: extra, completion: completion)
+            }
+            return
+        }
         baselineCompiling = true
-        let hash = SHA256.hash(data: payload).prefix(12).map { String(format: "%02x", $0) }.joined()
-        let name = "sora-ad-shield-112-" + hash
-        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: name, encodedContentRuleList: encoded) { [weak self] list, _ in
+        let builtIn = Self.nativeAdHosts
+        let optional = extraAdEnabled123 ? (extra ?? extraAdHosts123) : []
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let domains = Set(builtIn).union(remote).union(optional)
+            let rules = domains.sorted().map { Self.domainShieldRule($0) }
+            guard let payload = try? JSONSerialization.data(withJSONObject: rules, options: .sortedKeys),
+                  let encoded = String(data: payload, encoding: .utf8) else {
+                DispatchQueue.main.async { self?.baselineCompiling = false; completion(false) }
+                return
+            }
+            let hash = SHA256.hash(data: payload).prefix(12).map { String(format: "%02x", $0) }.joined()
+            let name = "sora-ad-shield-112-" + hash
             DispatchQueue.main.async {
                 guard let self else { return }
-                self.baselineCompiling = false
-                guard let list else { completion(false); return }
-                let controller = self.browser.configuration.userContentController
-                if let old = self.baselineShield { controller.remove(old) }
-                controller.add(list)
-                self.baselineShield = list
-                self.publishShield()
-                completion(true)
+                WKContentRuleListStore.default().compileContentRuleList(forIdentifier: name, encodedContentRuleList: encoded) { [weak self] list, _ in
+                    DispatchQueue.main.async {
+                        guard let self else { return }
+                        self.baselineCompiling = false
+                        guard let list else { completion(false); return }
+                        let controller = self.browser.configuration.userContentController
+                        if let old = self.baselineShield { controller.remove(old) }
+                        controller.add(list)
+                        self.baselineShield = list
+                        self.publishShield()
+                        completion(true)
+                    }
+                }
             }
         }
     }
@@ -533,7 +552,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let controller = browser.configuration.userContentController
         // Remove the obsolete custom rules immediately. Native navigation still uses the saved list.
         if let previous = activeShield { controller.remove(previous); activeShield = nil }
-        var rules = customDomains.sorted().map { domainShieldRule($0) }
+        var rules = customDomains.sorted().map { Self.domainShieldRule($0) }
         for entry in customPaths {
             guard let slash = entry.firstIndex(of: "/") else { continue }
             let host = NSRegularExpression.escapedPattern(for: String(entry[..<slash]))
@@ -694,7 +713,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             c.userContentController.add(self, name: "soraMedia")
         }
         if !homePage {
-            c.userContentController.addUserScript(WKUserScript(source: "window.__soraNativeDock98 = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            c.userContentController.addUserScript(WKUserScript(source: "window.__soraNativeDock98 = true; window.__soraAssist18 = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         if !homePage, let preset = UserDefaults.standard.string(forKey: "sora.studio.layout.v86"),
            let serialized = try? JSONSerialization.data(withJSONObject: ["preset": preset]),
@@ -1447,7 +1466,11 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             }
         } else {
             cancelPendingRecovery(); recoveryCount = 0
-            refreshNavigation = browser.reloadFromOrigin()
+            if !pageLoaded, let target = pendingPageURL, target.scheme == "https", !isBlockedURL(target) {
+                refreshNavigation = browser.load(URLRequest(url: target, cachePolicy: .reloadIgnoringLocalCacheData))
+            } else {
+                refreshNavigation = browser.reloadFromOrigin()
+            }
             if refreshNavigation != nil {
                 refreshButton?.setImage(UIImage(systemName: "arrow.clockwise"), for: .normal)
                 if let imageView = refreshButton?.imageView {
@@ -1515,18 +1538,20 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         // starts SOCKS5 discovery; no system VPN or user configuration is needed.
         automaticConnection.directAppearsBlocked(url) { [weak self] blocked in
             guard let self = self, self.pageGeneration == generation, !self.browser.isHidden,
-                  blocked, !self.pageLoaded, !self.recoveryRunning, self.recoveryCount == 0 else { return }
+                  self.pendingPageURL == url, blocked, !self.pageLoaded, !self.recoveryRunning, self.recoveryCount == 0 else { return }
             self.retryWithAlternative(url)
         }
     }
 
     private func retryWithAlternative(_ url: URL, validationURL: URL? = nil, media: Bool = false, playbackFailure: Bool = false, position: Double? = nil) {
         guard !browser.isHidden, !recoveryRunning, recoveryCount < 6,
+              url.scheme == "https", url.host != nil, url.user == nil, url.password == nil,
               !isBlockedURL(url), !isBlockedURL(validationURL) else { return }
         recoveryRunning = true
         if !playbackFailure { mediaRecoveryKey = nil }
         recoveryCount += 1
         let wasProxy = proxyInUse
+        if !pageLoaded { titleLabel.text = "تجربة اتصال بديل · " + String(recoveryCount) }
         if wasProxy { automaticConnection.markCurrentFailed() }
         let generation = pageGeneration
         let probeURL = playbackFailure && !media && recoveryCount > 1 ? nil : validationURL
@@ -1544,7 +1569,14 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 }
                 self.browser.load(URLRequest(url: url))
             } else {
-                if !self.pageLoaded { self.titleLabel.text = "SORA" }
+                if !self.pageLoaded { self.titleLabel.text = url.host ?? "SORA" }
+                if playbackFailure && self.recoveryCount >= 3 {
+                    self.titleLabel.text = "تعذّر استعادة التشغيل · جرّب التحديث"
+                }
+                if !playbackFailure && self.pageLoaded && self.recoveryCount >= 3 {
+                    self.titleLabel.text = "تعذّر إيجاد اتصال بديل"
+                }
+                if !playbackFailure, !self.pageLoaded, self.pendingPageURL == url, self.recoveryCount >= 3 { self.titleLabel.text = "تعذّر الاتصال · اضغط تحديث" }
                 // Continue into a different batch if the first race fails. Never reload a
                 // page until a candidate passes; cancel if the user navigates or media resumes.
                 let attempt = self.recoveryCount
@@ -1552,6 +1584,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
                         guard let self = self, self.pageGeneration == generation,
                               self.recoveryCount == attempt, !self.recoveryRunning,
+                              self.pendingPageURL == url || self.browser.url == url,
                               !self.browser.isHidden, UIApplication.shared.applicationState == .active else { return }
                         self.retryWithAlternative(url, validationURL: validationURL, media: media, playbackFailure: playbackFailure, position: position)
                     }
@@ -1685,6 +1718,36 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private func handleMedia(_ message: WKScriptMessage) {
         guard !browser.isHidden, let body = message.body as? [String: Any],
               let kind = body["kind"] as? String else { return }
+        if kind == "assist17" {
+            guard message.frameInfo.isMainFrame, !browser.isLoading, !recoveryRunning,
+                  UIApplication.shared.applicationState == .active, presentedViewController == nil,
+                  Date().timeIntervalSince(lastAssist17) > 60, let url = browser.url,
+                  url.scheme == "https", url.user == nil, url.password == nil else { return }
+            if body["reason"] as? String == "blank", recoveryCount < 3,
+               pendingPageURL == url, !isBlockedURL(url) {
+                pageLoaded = false
+                titleLabel.text = "جارٍ تجربة اتصال بديل…"
+                retryWithAlternative(url)
+                return
+            }
+            lastAssist17 = Date()
+            let title = body["reason"] as? String == "blank" ? "الصفحة فارغة" : "الحلقة ما اشتغلت؟"
+            let sheet = UIAlertController(title: title, message: nil, preferredStyle: .actionSheet)
+            sheet.addAction(UIAlertAction(title: "إعادة التحميل", style: .default) { [weak self] _ in
+                guard let self, self.browser.url == url else { return }
+                self.browser.reload()
+            })
+            sheet.addAction(UIAlertAction(title: "تجربة اتصال بديل", style: .default) { [weak self] _ in
+                guard let self, self.browser.url == url else { return }
+                self.recoveryCount = 0
+                self.retryWithAlternative(url)
+            })
+            sheet.addAction(UIAlertAction(title: "إلغاء", style: .cancel))
+            sheet.popoverPresentationController?.sourceView = titleLabel
+            sheet.popoverPresentationController?.sourceRect = titleLabel.bounds
+            present(sheet, animated: true)
+            return
+        }
         let frame = message.frameInfo.request.url
         let raw = body["source"] as? String ?? ""
         let source = raw.utf8.count < 4096 ? URL(string: raw) : nil
@@ -1695,8 +1758,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 cancelPendingRecovery(); automaticConnection.markCurrentHealthy(); recoveryCount = 0
                 automaticConnection.reportHealthyPlayback()
             } else if !recoveryRunning && (mediaRecoveryKey == nil || mediaRecoveryKey == key) {
+                if recoveryCount > 0 { automaticConnection.reportHealthyPlayback() }
                 mediaRecoveryKey = nil; recoveryCount = 0; automaticConnection.markCurrentHealthy()
-                automaticConnection.reportHealthyPlayback()
             }
             return
         }
@@ -1896,13 +1959,17 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         if let preset = UserDefaults.standard.string(forKey: "sora.studio.layout.v86") {
             browser.callAsyncJavaScript("window.soraStudioUpdate?.(preset)", arguments: ["preset":preset], in: nil, in: .page, completionHandler: nil)
         }
+        let finishedURL = browser.url
+        let finishedGeneration = pageGeneration
         // HTTP 200 error pages can still be geographic blocks. Detect their visible text.
         browser.evaluateJavaScript("(document.body?.innerText||'').slice(0,3500).toLowerCase()") { [weak self] value, _ in
-            guard let self = self, !self.recoveryRunning, self.recoveryCount == 0,
+            guard let self = self, self.pageGeneration == finishedGeneration, self.browser.url == finishedURL,
+                  !self.browser.isHidden, !self.recoveryRunning, self.recoveryCount == 0,
                   let text = value as? String else { return }
             if ["not available in your country", "not available in your region",
                 "not available in your location", "geo-blocked", "geoblocked",
-                "region restricted", "access denied", "just a moment..."].contains(where: text.contains) {
+                "region restricted", "access denied", "an error occurred in the server components render",
+                "502 bad gateway", "503 service unavailable"].contains(where: text.contains) {
                 if let url = self.browser.url ?? self.siteRoot { self.retryWithAlternative(url) }
             }
         }
@@ -1914,16 +1981,25 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        finishRefresh(navigation)
-        if webView === browser && isRecoverable(error) {
-            if let url = pendingPageURL ?? browser.url ?? siteRoot { retryWithAlternative(url) }
-        }
+        handleNavigationFailure18(webView, navigation, error)
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        handleNavigationFailure18(webView, navigation, error)
+    }
+    private func handleNavigationFailure18(_ webView: WKWebView, _ navigation: WKNavigation!, _ error: Error) {
         finishRefresh(navigation)
-        if webView === browser && isRecoverable(error) {
-            if let url = pendingPageURL ?? browser.url ?? siteRoot { retryWithAlternative(url) }
+        guard webView === browser, !browser.isHidden, (error as NSError).code != NSURLErrorCancelled else { return }
+        if (error as NSError).domain == "WebKitErrorDomain", (error as NSError).code == 102 { return }
+        if let failed = (error as NSError).userInfo[NSURLErrorFailingURLErrorKey] as? URL,
+           let pendingPageURL, failed != pendingPageURL { return }
+        pageLoaded = false
+        if (error as NSError).code == URLError.notConnectedToInternet.rawValue {
+            titleLabel.text = "لا يوجد اتصال بالإنترنت"
+            return
         }
+        if isRecoverable(error), recoveryCount < 3 {
+            if let url = pendingPageURL ?? browser.url ?? siteRoot { retryWithAlternative(url) }
+        } else { titleLabel.text = "تعذّر الفتح · اضغط تحديث" }
     }
     func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
                  completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
@@ -1964,7 +2040,11 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
            [403,429,451,502,503,504].contains(response.statusCode),
            let url = response.url {
             decisionHandler(.allow)
-            DispatchQueue.main.async { [weak self] in self?.retryWithAlternative(url) }
+            let token = pageGeneration
+            DispatchQueue.main.async { [weak self] in
+                guard let self, token == self.pageGeneration, self.pendingPageURL == url else { return }
+                self.retryWithAlternative(url)
+            }
             return
         }
         decisionHandler(.allow)
@@ -1995,11 +2075,14 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             decisionHandler(.cancel); return
         }
         if webView === browser, (scheme == "http" || scheme == "https") {
-            if navigationAction.targetFrame == nil { rememberPopup(url) }
+            if navigationAction.targetFrame == nil, url.host?.lowercased() != browser.url?.host?.lowercased() { rememberPopup(url) }
             if isBlockedURL(url) {
+                if navigationAction.targetFrame?.isMainFrame == true { titleLabel.text = "منعته الحماية · راجع القواعد" }
                 decisionHandler(.cancel); return
             }
-            if navigationAction.targetFrame?.isMainFrame == true, navigationAction.navigationType == .linkActivated,
+            if navigationAction.targetFrame?.isMainFrame == true,
+               (navigationAction.navigationType == .linkActivated || navigationAction.navigationType == .backForward ||
+                (pendingPageURL != url && (recoveryRunning || pageLoaded))),
                url != browser.url {
                 cancelPendingRecovery(); recoveryCount = 0; lastMediaRecovery = .distantPast
             }
@@ -2020,12 +2103,15 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                let rootHost = siteRoot?.host?.lowercased(),
                url.host?.lowercased() != rootHost,
                let path = url.path.removingPercentEncoding?.lowercased(),
-               ["/vpn-offer", "/vpn-subscribe", "/popunder", "/adredirect"].contains(where: { path.contains($0) }) {
+               ["/vpn-offer", "/vpn-subscribe", "/popunder", "/adredirect", "/clickunder", "/push-subscribe-offer"].contains(where: { path.contains($0) }) {
                 decisionHandler(.cancel); return
             }
         }
         if webView === browser, navigationAction.targetFrame?.isMainFrame == true,
-           ["http", "https"].contains(scheme) { pendingPageURL = url }
+           ["http", "https"].contains(scheme) {
+            pendingPageURL = url
+            pageLoaded = false
+        }
         decisionHandler(.allow)
     }
 }
@@ -2133,6 +2219,7 @@ private final class SORAAutomaticConnection {
     private var auditLastFailure = UserDefaults.standard.dictionary(forKey: "sora.proxyAuditLastFailure.v95") as? [String: TimeInterval] ?? [:]
     private var auditGeneration = 0
     private var auditRunning = false
+    private(set) var auditDetails: [String:Int] = [:]
     private let proxyAuthKey123 = "sora.proxyAuthDenied123"
     private var authDenied = Set(UserDefaults.standard.stringArray(forKey: "sora.proxyAuthDenied123") ?? [])
 
@@ -2168,7 +2255,7 @@ private final class SORAAutomaticConnection {
         }
         func tier(at now: Date) -> Int {
             var h = self; h.decay(at: now)
-            if h.successes >= 0.75 && h.rank(at: now) >= 56 { return 0 }
+            if h.successes >= 0.75 && (h.playback >= 0.5 || h.rank(at: now) >= 53) { return 0 }
             if h.failures > h.successes + 0.75 { return 2 }
             return 1
         }
@@ -2227,6 +2314,9 @@ private final class SORAAutomaticConnection {
             if local == nil && global == nil && priority.contains(endpoint) { tier = 0 }
             var score = evidence.rank(at: now)
             if priority.contains(endpoint) && tier == 0 { score += 3 }
+            if let local, local.playback > 0, now.timeIntervalSince(local.updated) < 3600, tier == 0 {
+                score += 18
+            }
             return (endpoint, tier, score, index)
         }
         return scored.sorted { a, b in
@@ -2245,7 +2335,12 @@ private final class SORAAutomaticConnection {
 
     func reset() {
         generation += 1
-        rejected.removeAll(); failedActive.removeAll()
+        let now = Date()
+        failedActive = failedActive.filter { now.timeIntervalSince($0.value) < 180 }
+        rejected = rejected.compactMapValues { records in
+            let recent = records.filter { now.timeIntervalSince($0.value) < 600 }
+            return recent.isEmpty ? nil : recent
+        }
         active = nil; activeScope = nil; activeFailureRecorded = false
         if #available(iOS 17.0, *) { WKWebsiteDataStore.default().proxyConfigurations = [] }
         status?("direct", "الاتصال مباشر. يُفعّل البديل تلقائيًا عند تعذر فتح الموقع.")
@@ -2257,17 +2352,17 @@ private final class SORAAutomaticConnection {
             let unreachable = ns?.domain == NSURLErrorDomain && [
                 URLError.cannotFindHost.rawValue, URLError.cannotConnectToHost.rawValue,
                 URLError.timedOut.rawValue, URLError.networkConnectionLost.rawValue,
-                URLError.dnsLookupFailed.rawValue, URLError.notConnectedToInternet.rawValue
+                URLError.dnsLookupFailed.rawValue
             ].contains(ns?.code ?? 0)
             let denied = [403, 429, 451, 502, 503, 504].contains(code)
             let body = String(decoding: data.prefix(65000), as: UTF8.self).lowercased()
-            let challenge = body.contains("cf-chl-") || body.contains("just a moment...")
+            let serverError = body.contains("an error occurred in the server components render")
             let region = body.contains("not available in your country") ||
                 body.contains("not available in your region") ||
                 body.contains("not available in your location") ||
                 body.contains("geo-blocked") || body.contains("geoblocked") ||
                 body.contains("region restricted") || body.contains("access denied")
-            DispatchQueue.main.async { completion(unreachable || denied || challenge || region) }
+            DispatchQueue.main.async { completion(unreachable || denied || serverError || region) }
         }
     }
 
@@ -2314,7 +2409,7 @@ private final class SORAAutomaticConnection {
             candidates { [weak self] items in
                 guard let self = self, self.generation == ticket else { return }
                 var seen = Set<Endpoint>()
-                let priority = (preferred.map { [$0] } ?? []) + (self.standby[scope] ?? [])
+                let priority = (preferred.map { [$0] } ?? []) + (self.standby[scope] ?? []) + self.manuallyAddedEndpoints
                 let now = Date()
                 self.rejected[scope] = self.rejected[scope]?.filter { now.timeIntervalSince($0.value) < 600 } ?? [:]
                 self.failedActive = self.failedActive.filter { now.timeIntervalSince($0.value) < 180 }
@@ -2363,7 +2458,7 @@ private final class SORAAutomaticConnection {
         // Stagger the race: first 4, then 10 after 0.65s, then 20 after 1.5s.
         // Immediate failure fills an available slot without waiting for the next stage.
         var limit = 4
-        let expires = Date().addingTimeInterval(75)
+        let expires = Date().addingTimeInterval(14)
         func fail() {
             guard !resolved, generation == ticket else { return }
             resolved = true
@@ -2383,6 +2478,7 @@ private final class SORAAutomaticConnection {
             WKWebsiteDataStore.default().proxyConfigurations = [config]
             var saved = UserDefaults.standard.dictionary(forKey: rememberedKey) as? [String:String] ?? [:]
             saved[scope] = endpoint.key
+            if let domain = page.host?.lowercased() { saved[domain] = endpoint.key }
             UserDefaults.standard.set(saved, forKey: rememberedKey)
             status?("active", media ? "تم اختبار مصدر فيديو واتصال بديل. جارٍ إعادة فتح الحلقة…" : "اتصال بديل اجتاز اختبار الصفحة. جارٍ فتحها…")
             completion(true)
@@ -2424,7 +2520,7 @@ private final class SORAAutomaticConnection {
             guard self.generation == ticket, !resolved else { return }
             limit = 20; launch()
         }
-        DispatchQueue.main.asyncAfter(deadline: .now()+75) { if self.generation == ticket && !resolved { fail() } }
+        DispatchQueue.main.asyncAfter(deadline: .now()+14) { if self.generation == ticket && !resolved { fail() } }
         launch()
     }
 
@@ -2437,7 +2533,12 @@ private final class SORAAutomaticConnection {
         guard !indicators.contains(where: body.contains) else { return false }
         if !media {
             let clean = body.trimmingCharacters(in: .whitespacesAndNewlines)
-            return !clean.isEmpty && clean != "<html></html>" && clean != "<html><body></body></html>"
+            guard !clean.isEmpty && !mime.lowercased().hasPrefix("image/") else { return false }
+            if clean.count < 1024 {
+                let stripped = clean.replacingOccurrences(of: #"(?i)<!doctype[^>]*>|</?(?:html|body|head)(?:\s[^>]*)?>|<!--[\s\S]*?-->"#, with: "", options: .regularExpression)
+                if stripped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
+            }
+            return true
         }
         let type = mime.lowercased()
         if type.contains("text/html") || body.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<html") { return false }
@@ -2474,6 +2575,18 @@ private final class SORAAutomaticConnection {
         return action == "manualAdd" ? "تمت الإضافة" : "تمت الإزالة"
     }
     private func candidates(_ onResult: @escaping ([Endpoint]) -> Void, forceRefresh: Bool = false) {
+        let cutoff = Date().timeIntervalSince1970 - 24 * 3600
+        let expired = quarantined.filter { (auditLastFailure[$0] ?? 0) < cutoff }
+        if !expired.isEmpty {
+            for id in expired {
+                quarantined.remove(id)
+                auditFailures.removeValue(forKey: id)
+                auditLastFailure.removeValue(forKey: id)
+            }
+            UserDefaults.standard.set(Array(quarantined), forKey: proxyQuarantineKey)
+            UserDefaults.standard.set(auditFailures, forKey: proxyAuditFailuresKey)
+            UserDefaults.standard.set(auditLastFailure, forKey: proxyAuditLastFailureKey)
+        }
         let completion: ([Endpoint]) -> Void = { [weak self] values in
             var seen = Set<Endpoint>()
             onResult(((self?.manuallyAddedEndpoints ?? []) + values).filter { self?.authDenied.contains($0.authority) != true && seen.insert($0).inserted })
@@ -2573,6 +2686,9 @@ private final class SORAAutomaticConnection {
         guard !auditRunning else { return }
         auditRunning = true; auditGeneration += 1
         let ticket = auditGeneration
+        if pausedQuick18 != quick || remaining16?.items.isEmpty == true { remaining16 = nil }
+        if remaining16 == nil { auditDetails = [:] }
+        pausedQuick18 = quick
         progress("loading", 0, 0, 0, quarantined.count)
         if let pending = remaining16, !pending.items.isEmpty {
             remaining16 = nil
@@ -2581,7 +2697,7 @@ private final class SORAAutomaticConnection {
         }
         candidates({ [weak self] endpoints in
             guard let self = self, self.auditGeneration == ticket else { return }
-            let ranked = self.ordered(Array(Set(endpoints)), scope: "*", priority: Set(self.manuallyAddedEndpoints), now: Date())
+            let ranked = self.ordered(endpoints, scope: "*", priority: Set(self.manuallyAddedEndpoints), now: Date())
             let available = ranked.filter { !self.quarantined.contains($0.key) && !self.authDenied.contains($0.authority) }
             let cap = quick ? 96 : 600
             let known = available.filter { (self.health[self.healthID($0, scope: "*")]?.successes ?? 0) > 0 }
@@ -2605,6 +2721,7 @@ private final class SORAAutomaticConnection {
         }, forceRefresh: !quick)
     }
 
+    private var pausedQuick18 = false
     private var remaining16: (items: [Endpoint], checked: Int, live: Int)?
     private var checkpoint16: (() -> (items: [Endpoint], checked: Int, live: Int))?
     func pause16() {
@@ -2631,12 +2748,16 @@ private final class SORAAutomaticConnection {
             guard self.auditGeneration == ticket else { return }
             progress(final ? "finished" : "running", total, checked, live, self.quarantined.count)
         }
-        func probe(_ endpoint: Endpoint, index: Int, done: @escaping (Bool, TimeInterval, Bool) -> Void) {
-            guard index < (quick ? 1 : probes.count), let url = URL(string: probes[index]) else { done(false, 0, false); return }
+        func probe(_ endpoint: Endpoint, index: Int, done: @escaping (Bool, TimeInterval, String) -> Void) {
+            guard index < (quick ? 1 : probes.count), let url = URL(string: probes[index]) else { done(false, 0, "other"); return }
             let config = URLSessionConfiguration.ephemeral
             config.timeoutIntervalForRequest = timeout; config.timeoutIntervalForResource = timeout + 1
             config.httpShouldSetCookies = false; config.httpCookieStorage = nil; config.urlCredentialStorage = nil
-            if #available(iOS 17.0, *) { config.proxyConfigurations = [self.proxyConfiguration(for: endpoint)] }
+            if #available(iOS 17.0, *) {
+                var route = self.proxyConfiguration(for: endpoint)
+                route.allowFailover = false
+                config.proxyConfigurations = [route]
+            }
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
             request.setValue("SORA-Proxy-Audit/1.0", forHTTPHeaderField: "User-Agent")
             let started = Date()
@@ -2644,28 +2765,35 @@ private final class SORAAutomaticConnection {
             let session = URLSession(configuration: config, delegate: auth, delegateQueue: nil)
             session.dataTask(with: request) { _, response, error in
                 let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-                let ok = error == nil && (code == 204 || (200...299).contains(code))
+                let ok = error == nil && code == 204 && response?.url?.host == url.host
                 session.finishTasksAndInvalidate()
-                if auth.denied || code == 407 { done(false, 0, true) }
-                else if ok { done(true, Date().timeIntervalSince(started), false) }
-                else { probe(endpoint, index: index + 1, done: done) }
+                let failure = error as? URLError
+                if auth.denied || code == 407 { done(false, 0, "auth") }
+                else if ok {
+                    let latency = Date().timeIntervalSince(started)
+                    done(true, latency, latency <= 1 ? "fast" : "otherLive")
+                } else if failure?.code == .notConnectedToInternet { done(false, 0, "offline") }
+                else if index + 1 < (quick ? 1 : probes.count) { probe(endpoint, index: index + 1, done: done) }
+                else if failure?.code == .timedOut { done(false, 0, "timeout") }
+                else { done(false, 0, code > 0 ? "unexpected" : "network") }
             }.resume()
         }
         func launch() {
             guard self.auditGeneration == ticket else { return }
             while running < concurrency && next < list.count && live < 12 {
                 let endpoint = list[next]; next += 1; running += 1
-                probe(endpoint, index: 0) { ok, elapsed, authentication in
+                probe(endpoint, index: 0) { ok, elapsed, reason in
                     DispatchQueue.main.async {
                         guard self.auditGeneration == ticket else { return }
                         running -= 1; checked += 1; completed.insert(endpoint)
-                        if authentication { self.recordProxyAuthentication(endpoint) }
+                        self.auditDetails[reason, default: 0] += 1
+                        if reason == "auth" { self.recordProxyAuthentication(endpoint) }
                         if ok {
                             live += 1; self.auditFailures.removeValue(forKey: endpoint.key)
                             self.auditLastFailure.removeValue(forKey: endpoint.key)
                             self.quarantined.remove(endpoint.key)
                             self.observe(endpoint, scope: "*", success: true, elapsed: elapsed)
-                        } else if !quick && !authentication {
+                        } else if !quick && reason != "auth" && reason != "offline" {
                             let now = Date().timeIntervalSince1970
                             let previous = self.auditLastFailure[endpoint.key] ?? 0
                             let failures = (self.auditFailures[endpoint.key] ?? 0) + (now - previous >= 600 ? 1 : 0)
@@ -2786,6 +2914,7 @@ private final class SORAProbeReader: SORAProxyAuthGuard, URLSessionDataDelegate,
 // Isolated, single-at-a-time public previews. Sessions and cookies are not shared.
 final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
     private weak var host: UIView?
+    private let previewClip = UIView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
     private var current: WKWebView?
     private var active: String?
     private var queue: [String] = []
@@ -2843,7 +2972,13 @@ final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 660), configuration: config)
         web.navigationDelegate = self; web.isUserInteractionEnabled = false
-        host.insertSubview(web, at: 0); current = web
+        // Keep WebKit attached for snapshotting, fully clipped outside the screen.
+        previewClip.frame = CGRect(x: -4, y: -4, width: 1, height: 1)
+        previewClip.clipsToBounds = true
+        previewClip.isUserInteractionEnabled = false
+        previewClip.accessibilityElementsHidden = true
+        if previewClip.superview == nil { host.insertSubview(previewClip, at: 0) }
+        previewClip.addSubview(web); current = web
         web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12))
         DispatchQueue.main.asyncAfter(deadline: .now() + 14) { [weak self] in guard let self, self.generation == token, self.current != nil else { return }; self.finish(nil) }
     }

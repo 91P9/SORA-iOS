@@ -96,6 +96,7 @@ window.soraPlayerUI112 = (() => {
     if(!item)return fallback;
     const legacy=legacyItems.find(([id])=>id===item.id);
     const updated={id:item.id};
+    if(item.id==='seek'&&Number.isFinite(item.span18))updated.span18=Math.min(92,Math.max(20,item.span18));
     for(const [index,key] of ['x','y','w','h'].entries()){
      const value=item[key];
      const prevDefault=legacy?.[index+1]===value||key==='y'&&({
@@ -178,8 +179,8 @@ window.soraPlayerUI112 = (() => {
  function captionSize(item,height){return Math.round(Math.max(11,Math.min(38,Number(item.h)||18,height*.13)))}
  function geometry(item,width,height,mode="",items=[]) {
   const bar=items.find(n=>n.id==="seek");
-  const wide=mode.endsWith("Landscape") && bar && Math.abs(bar.x-50)<2 && bar.w>=200;
-  if(wide && item.id==="seek")item={...item,x:50,y:Math.min(85,item.y)};
+  const wide=mode.endsWith("Landscape") && bar && (bar.span18!=null||Math.abs(bar.x-50)<2&&bar.w>=200);
+  if(wide && item.id==="seek")item={...item,y:item.y===88?84:item.y};
   if(wide && ["elapsed","remaining"].includes(item.id)&&item.y>=bar.y-2)
    item={...item,x:item.id==="elapsed"?9:91,y:94};
   const cap=(value,low,high)=>Math.max(low,Math.min(high,value));
@@ -187,7 +188,7 @@ window.soraPlayerUI112 = (() => {
   const transport=['back','play','forward'].includes(item.id);
   const maxHeight=height*(item.id==='play' ? .25 : transport ? .22 : .18);
   const h=cap(Number(item.h)||36,6,Math.max(6,Math.min(100,maxHeight)));
-  const w=cap(seek&&wide?width*.90:seek&&item.w===221?Math.max(40,width*.78-64):Number(item.w)||36,10,Math.max(10,seek?width*.92:Math.min(360,width*.95,transport?h*1.3:360)));
+  const w=cap(seek&&item.span18!=null?width*item.span18/100:seek&&wide?width*.90:seek&&item.w===221?Math.max(40,width*.78-64):Number(item.w)||36,10,Math.max(10,seek?width*.92:Math.min(360,width*.95,transport?h*1.3:360)));
   return {width:w+'px',height:h+'px',
    left:cap(width*(Number(item.x)||0)/100,w/2,width-w/2)+'px',
    top:cap(height*(Number(item.y)||0)/100,h/2,height-h/2)+'px'};
@@ -277,8 +278,8 @@ if(topFrame)for(const n of ['gesturestart','gesturechange','gestureend'])addEven
 // Do not override fetch, XHR, DOM insertion or resource setters: players can depend on their native behavior.
 let clickTime=0;document.addEventListener('pointerdown',e=>{if(e.isTrusted)clickTime=Date.now()},{capture:true,passive:true});
 try{const op=window.open;window.open=function(u,...args){if(bad(u)||(Date.now()-clickTime>650&&!navigator.userActivation?.isActive)||popupLikelyAd(u))return null;if(u&&Date.now()-clickTime<650&&window===top){
- const dest=new URL(u,location.href);
- if(dest.origin===location.origin&&/\b(?:episode|watch|play|episodes|ep)\b|حلقة/i.test(decodeURI(dest.pathname))){
+ let dest;try{dest=new URL(u,location.href)}catch{return null}
+ if(dest.origin===location.origin&&/\b(?:episode|watch|play|episodes|ep)\b|حلقة/i.test((()=>{try{return decodeURI(dest.pathname)}catch{return dest.pathname}})())){
   location.assign(dest.href);return window
  }
 }return op.call(window,u,...args)}}catch{}
@@ -730,6 +731,7 @@ function nativePlayer121(anchor){
   title:label,selected:String(value)===String(quality.current),action:()=>quality.choose(value)
  }));
  return ui.native(anchor,[
+  {title:'مشغّل الآيفون',icon:'iphone',action:()=>{if(!window.soraIPhone16?.())openPanel('main')}},
   {title:'سرعة التشغيل',icon:'speedometer',children:rates},
   {title:'الترجمة',icon:'captions.bubble',children:captionMenuItems()},
   {title:'جودة الفيديو',icon:'rectangle.on.rectangle',children:qualities?.length?qualities:[{title:'الجودة حسب المصدر',action:()=>openPanel('quality')}]}
@@ -839,9 +841,11 @@ function sample15(){
 v.addEventListener('timeupdate',sample15);
 const reset15=()=>{stills.clear();sampled=-1};v.addEventListener('emptied',reset15);
 function positionPreview(e){const a=seekBar.getBoundingClientRect(),d=v.duration;if(a.width<=0||!Number.isFinite(d)||d<=0)return;preview=Math.max(0,Math.min(1,(e.clientX-a.left)/a.width))*d;
- const c=stills.get(Math.floor(preview/5));
+ const bucket=Math.floor(preview/5);
+ const c=stills.get(bucket)||stills.get(bucket-1)||stills.get(bucket+1);
  stamp.replaceChildren(...(c?[c]:[]),fmt(preview));
- stamp.style.left='clamp(50px,'+(preview/d*100)+'%,max(50px,100% - 50px))';
+ const edge=Math.min(a.width/2,stamp.offsetWidth/2+2);
+ stamp.style.left=Math.min(a.width-edge,Math.max(edge,preview/d*a.width))+'px';
  refresh()}
 seekBar.addEventListener('pointerdown',e=>{if(seekBar.getAttribute('aria-disabled')==='true'||dragging)return;stop(e);clearTimeout(timer);dragging=true;seekBar.classList.add('active');dragPointer=e.pointerId;preview=v.currentTime;try{seekBar.setPointerCapture(e.pointerId)}catch{}positionPreview(e)});
 seekBar.addEventListener('pointermove',e=>{if(dragging&&e.pointerId===dragPointer){stop(e);positionPreview(e)}});
@@ -1256,4 +1260,70 @@ function scan(){if(document.hidden)return;for(const v of collect()){if(!visible(
  try{const ranges=v.buffered;for(let i=0;i<ranges.length-1;i++){const end=ranges.end(i),next=ranges.start(i+1);if(Math.abs(time-end)<.16&&next>time&&next-time<.42&&ranges.end(i+1)-next>.3){t.gap94=now;v.currentTime=next+.025;break}}}catch{}
  }if(Math.abs(time-t.time)>.3){t.time=time;t.at=now;t.reported=false;continue;}const networkError=v.error?.code===2||(v.error?.code===4&&t.initial&&!!(v.currentSrc||v.src));if(t.intent&&(!t.reported||now-t.reportAt>55000)&&now-t.at>16000&&(networkError||(!v.error&&v.readyState<3)))send(v,'stall');}}
 function start(){clearInterval(timer);collect();timer=setInterval(scan,3000)}start();addEventListener('pagehide',()=>clearInterval(timer));addEventListener('pageshow',e=>{if(e.persisted)start()});
+})();
+
+// Watch actual episode taps without swallowing the page's events.
+;(()=>{
+ if(window!==top||!/^https?:$/.test(location.protocol)||!window.webkit?.messageHandlers?.soraMedia)return;
+ let timer,last='',at=0,shown=0;
+ const state=()=>[location.href,...[...document.querySelectorAll('video,iframe')].slice(0,15).map(v=>v.currentSrc||v.src)].join('|');
+ const playing=()=>[...document.querySelectorAll('video')].some(v=>!v.paused&&!v.ended);
+ function suggest(reason){
+  if(document.hidden||playing()||Date.now()-shown<60000)return;
+  shown=Date.now();
+  const bridge=window.webkit.messageHandlers.soraMedia;
+  if(window.__soraAssist18){bridge.postMessage({kind:'assist17',reason});return}
+  // On the v17 host a user must explicitly request the existing recovery path.
+  if(location.protocol!=='https:'||location.username||location.password||!document.body)return;
+  const current=location.href,host=document.createElement('div');
+  host.style.cssText='all:initial!important;display:block!important;position:fixed!important;z-index:2147483646!important;bottom:calc(14px + env(safe-area-inset-bottom))!important;left:50%!important;transform:translateX(-50%)!important;width:min(340px,94vw)!important';
+  const root=host.attachShadow({mode:'closed'}),box=document.createElement('div');
+  box.dir='rtl';
+  box.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 12px;border-radius:20px;color:white;background:#161c29f5;font:13px system-ui;box-shadow:0 4px 16px #0004';
+  box.textContent=reason==='episode'?'الحلقة ما اشتغلت؟':reason==='error'?'تعذّر الفتح':'الصفحة فارغة';
+  const close=()=>host.remove();
+  for(const [title,action] of [['تجربة اتصال بديل',()=>{
+   if(location.href===current&&!document.hidden&&!playing())bridge.postMessage({kind:'stall',videoID:'page18'});
+  }],['إغلاق',()=>{}]]){
+   const b=document.createElement('button');b.type='button';b.textContent=title;
+   b.style.cssText='border:none;border-radius:15px;background:#ffffff14;color:#b7edff;font:600 13px system-ui;min-height:44px;padding:4px 9px';
+   b.onclick=event=>{if(event.isTrusted){close();action()}};box.append(b);
+  }
+  root.append(box);document.body.append(host);
+  setTimeout(close,25000);addEventListener('pagehide',close,{once:true});
+  document.addEventListener('playing',close,{once:true,capture:true});
+ }
+ document.addEventListener('click',e=>{
+  if(!e.isTrusted)return;
+  const el=e.target?.closest?.('a,button,[role=button],[data-episode],li');
+  if(!el||el.closest('form,[contenteditable]'))return;
+  const label=(el.getAttribute('aria-label')||el.innerText||'').trim().slice(0,100);
+  if(!/(?:الحلقة|حلقة|\bep(?:isode)?\s*#?\s*\d)/i.test(label)&&!el.hasAttribute('data-episode'))return;
+  const key=state()+'|'+label;
+  clearTimeout(timer);
+  if(last===key&&Date.now()-at<16000&&!playing()){
+   timer=setTimeout(()=>{if(el.isConnected&&state()+'|'+label===key&&!el.matches('[aria-current=true],[aria-selected=true]'))suggest('episode')},4200);
+  }
+  last=key;at=Date.now();
+ },{capture:true,passive:true});
+ const start=location.href;
+ function checkBlank(){
+  if(location.href!==start||document.readyState!=='complete'||!document.body||document.hidden)return;
+  const text=document.body.innerText.trim();
+  if(text){
+   if(!window.__soraAssist18&&text.length<1600&&/an error occurred in the server components render|^(502 bad gateway|503 service unavailable)/i.test(text))suggest('error');
+   return;
+  }
+  const visible=n=>{
+   const r=n.getBoundingClientRect();
+   return r.width>=28&&r.height>=24&&r.bottom>0&&r.top<innerHeight&&getComputedStyle(n).visibility!=='hidden';
+  };
+  if([...document.querySelectorAll('video,canvas,iframe,input,form,button,a[href],img,svg')].some(visible))return;
+  suggest('blank')
+ }
+ const watch=()=>setTimeout(checkBlank,8000);
+ const blankTimer=document.readyState==='complete'?watch():null;
+ let afterLoad;
+ if(!blankTimer)addEventListener('load',()=>{afterLoad=watch()},{once:true});
+ addEventListener('pagehide',()=>{clearTimeout(timer);clearTimeout(blankTimer);clearTimeout(afterLoad)});
 })();
