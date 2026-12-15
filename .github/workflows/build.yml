@@ -7,9 +7,13 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
+      - name: Verify toolchain
+        run: xcodebuild -version
       - name: Prepare source
         run: |
           for f in SORA-iOS-Xcode-Project/SORAPlayer/Resources/*.js; do node --check "$f"; done
@@ -61,9 +65,10 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/views"
           cp SORA-iOS-Xcode-Project/SORAPlayer/Resources/* "$RUNNER_TEMP/"
-          cp Tests/shell.cjs "$RUNNER_TEMP/"
+          cp Tests/*.cjs "$RUNNER_TEMP/"
           cd "$RUNNER_TEMP"
           npm install --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
+          node flows19.cjs
           node shell.cjs
       - uses: actions/upload-artifact@v4
         if: always()

@@ -6,7 +6,8 @@ native = (root/'SORA-iOS-Xcode-Project/SORAPlayer/PlayerHostView.swift').read_te
 def section(start, end):
     pos = native.index(start)
     return native[pos:native.index(end, pos)]
-code = "import Foundation\nstruct Offline {\n"
+policy = (root/'SORA-iOS-Xcode-Project/SORAPlayer/Navigation19.swift').read_text()
+code = "import Foundation\n" + policy[policy.index('enum NavigationPolicy19'):policy.index('struct CatalogGroup19')] + "\nstruct Offline {\n"
 code += section("    enum ProxyKind:", "    // Public SOCKS5")
 code += section("    private struct Health: Codable", "    private let healthKey")
 code += section("    private func accepted(code:", "    private final class FeedResults")
@@ -31,6 +32,13 @@ code += '''
         precondition(!valid("<html>error</html>", "text/html", true))
         precondition(!valid("x", "image/jpeg") && !valid("x", "text/html", false, 407))
         precondition(valid("<main>Episodes</main>") && valid("#EXTM3U", "application/vnd.apple.mpegurl", true))
+        precondition(!valid("الخدمة غير متاحة"))
+        precondition(!valid("<!doctype html><html>gateway</html>", "application/octet-stream", true))
+        precondition(NavigationPolicy19.publicPage(URL(string: "https://show.test/watch?ep=40")!))
+        for address in ["https://show.test/login", "https://show.test/watch?token=private","https://show.test/user?access_token=foo","https://account.example.net/", "http://show.test/", "https://user:pass@show.test/"] {
+            precondition(!NavigationPolicy19.publicPage(URL(string: address)!))
+        }
+        precondition(NavigationPolicy19.episode(URL(string:"https://show.test/series/?ep=1&utm_source=share#t=120")!) == "https://show.test/series?ep=1")
         print("Offline Swift checks passed")
     }
 }

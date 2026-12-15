@@ -8,6 +8,7 @@
 .actions19 strong{font-size:13px;display:block;margin:7px 0 10px;color:#aec1dc;text-align:center}
 .actions19 button{display:block;background:none;border:0;border-top:1px solid var(--line19);min-height:47px;width:100%;font-size:15px;color:white}
 .actions19 button.destructive{color:#ff8d91}
+.actions19 button:active{opacity:.7}
 #shelf19:not([hidden]){display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr));gap:12px}
 #shelf19 .saved19{background:var(--surface19);position:relative;border-radius:17px;overflow:hidden}
 .saved19 .open19{background:none;display:grid;width:100%;min-width:0;padding:0 0 10px;text-align:start;gap:3px}
@@ -16,3 +17,147 @@
 .saved19 .art19{aspect-ratio:16/9;display:grid;place-items:center;background:linear-gradient(140deg,#2c4058,#1c2436);margin-bottom:5px;overflow:hidden}
 .art19 img{width:100%;height:100%;object-fit:cover}
 .saved19 .more19{position:absolute;inset:5px auto auto 5px;min-width:42px;height:40px;padding:0;background:#090e18bf;border-radius:22px}
+
+/* The phone uses native scrolling and one translucent surface per controls group. */
+body[data-look] main{color:var(--ink19)}
+body[data-look] main>header .mark{border-radius:13px;box-shadow:0 3px 16px #4b8bfa20}
+body[data-look] main>header .add{font-size:13px;border:1px solid #ffffff1c!important;background:#ccdfff12!important;box-shadow:inset 0 1px #ffffff10}
+body[data-look] .sora-tabs{border:1px solid #ffffff22!important;box-shadow:inset 0 1px #ffffff20,0 6px 28px #0004!important}
+body[data-look] button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+body[data-look] .feature19{display:none}
+body[data-look=cinema]:not(.sora-site-active) #allView:has(#soraResume[hidden]) .feature19{
+ display:grid;isolation:isolate;position:relative;align-items:end;overflow:hidden;min-height:clamp(172px,32dvh,var(--hero19));border-radius:26px;margin:4px 0 var(--space19);background:#142139;box-shadow:inset 0 0 0 1px #ffffff14}
+.feature19 svg,.feature19::after{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+.feature19::after{content:'';z-index:-1;background:linear-gradient(0deg,#050d1af5,transparent 86%),linear-gradient(270deg,#0007,transparent 55%)}
+.featureText19{position:relative;padding:22px;overflow:hidden}
+.featureText19 small{font:600 12px system-ui;opacity:.85}
+.featureText19 strong{display:block;font:720 clamp(21px,6vw,32px)/1.45 system-ui;margin:3px 0 14px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+body .featureText19 button{background:#f6f8ff;color:#101726;border-radius:32px;font:650 14px system-ui;padding:0 22px;min-height:44px}
+body[data-look=cinema] #allView #soraResume:not([hidden]){margin:3px auto var(--space19)!important;padding:0!important}
+body[data-look=cinema] #soraResume .sora-resume-button{width:100%!important;border-radius:25px!important;overflow:hidden!important;min-height:min(var(--hero19),max(188px,53dvh))!important;box-shadow:inset 0 0 0 1px #ffffff14}
+body[data-look=cinema] #soraResume .sora-resume-button .sora-resume-labels{padding:18px!important;text-shadow:0 1px 6px #0007}
+body[data-look] #soraResume .sora-resume-labels strong{font-size:calc(var(--title19) * var(--size13-1,1))!important}
+body[data-look] #soraResume .sora-watch-reel{margin:10px 0!important;gap:var(--gap19);padding-inline:2px;scrollbar-width:none}
+body[data-look] #soraResume .sora-watch-tile{width:calc(var(--tile19)*.74);height:clamp(45px,calc(var(--tile19)*.43),60px);border-radius:13px}
+body[data-look] .rail14{scrollbar-width:none;gap:7px}
+body[data-look] .rail14 button,.levels19 button{font-size:13px;min-height:42px}
+body[data-look] .rail14>button:not([aria-pressed=true]){border:1px solid #ffffff0c;background:#9db9ff10}
+body[data-look] #allView .catalog-tools12{gap:6px;margin:2px 0 5px!important}
+body[data-look] #allView .catalog-tools12::before{font-size:var(--title19);font-weight:740}
+body[data-look] #allView .catalog-tools12 :is(#density19,#desk15,#healthRefresh){min-height:42px;font-size:13px;margin:0;color:var(--sora-tint);padding:0 11px;background:#a8c9ff0d;border-radius:21px;border:1px solid #afdaff12}
+body[data-look] #allView .catalog-tools12 #healthRefresh{font-size:12px;background:none;border:none;padding:0 3px}
+body[data-look] #allView .catalog-tools12 #desk15{font-size:14px;min-width:43px;font-weight:700;color:white;letter-spacing:1px}
+body[data-look] #allView .catalog-tools12 #density19{direction:ltr;font:600 13px system-ui;font-variant-numeric:tabular-nums}
+body[data-look] #allView .section-head{margin-block:var(--gap19) 4px!important;min-height:42px!important}
+body[data-look] #allView .section-head button.sora-fold{font-size:calc(var(--face19) * 1.12 * var(--size13-1,1));min-height:42px}
+body[data-look] #allView .section-head .count{font-size:11px;color:var(--muted19)}
+body[data-look] #allView .managed-row .site-visual--fallback{background:radial-gradient(ellipse at 60% 12%,hsl(var(--hue14) 46% 29%),transparent 92%),#111829!important}
+body[data-look] #allView .managed-row .site{border-color:#ffffff0d!important;overflow:hidden;-webkit-touch-callout:none}
+body[data-look] #allView .managed-row .site .info b{font-size:calc(var(--face19) * var(--size13-1,1))!important}
+body[data-look] #allView .managed-row[data-visited] .info b:after{content:' ✓';color:var(--sora-tint);font-size:11px}
+body[data-look] #allView .managed-row .site-visual .initial img{object-fit:contain}
+body[data-look] #allView .managed-row .site-visual.site-visual--fallback>.initial{top:52%!important;border:1px solid #fff1!important;background:#12192d55!important}
+:root[data-sora-layout] body[data-look=cinema] #allView .sora-source-catalog :is(.grid,#personal):not([data-sora-folded=true]):not([data-section-hidden]):not(.unused14){
+ display:grid!important;grid-template-columns:none!important;grid-auto-columns:calc(var(--tile19) * var(--size13-4,1))!important;grid-template-rows:auto;grid-auto-flow:column!important;gap:calc(var(--gap19) * var(--size13-3,1))!important;scroll-snap-type:x proximity;direction:rtl;overflow:auto hidden;scrollbar-width:none}
+:root[data-sora-layout] body[data-look=cinema] #allView .managed-row .site{background:#a5c5ff0b!important;border-radius:calc(var(--size13-5,1) * 17px)!important}
+:root[data-sora-layout] body[data-look=cinema] #allView .managed-row .site-visual{height:var(--photo19)!important;min-height:var(--photo19)!important}
+:root[data-sora-layout] body[data-look=cinema] #allView .managed-row .info{padding:8px 9px!important;text-align:start}
+body[data-look=cinema] #allView .managed-row .info :is(em,small){display:none!important}
+body[data-look=cinema] #allView .managed-row :is(.sora-personal-menu,.favstar){display:grid!important;place-items:center;background:#0611219c!important;border:1px solid #ffffff16!important;color:white!important;font-size:14px!important;top:5px!important;right:auto!important;left:5px!important;width:32px!important;height:32px!important;min-height:0!important;min-width:0!important;border-radius:20px!important;padding:0!important}
+body[data-look=cinema] #allView .managed-row .favstar{left:auto!important;right:5px!important}
+body[data-look=cinema] #allView .managed-row .favstar:not([aria-pressed=true]){display:none!important}
+body[data-look] #allView .managed-row .favstar[aria-pressed=true]{color:#ffd882!important}
+body[data-look=cinema] #allView .managed-row .sora-dot{opacity:.78;width:6px!important;height:6px!important}
+body[data-look] #allView .managed-row .site-visual img{object-fit:cover}
+body[data-look=glass] #soraResume .sora-resume-button{border-radius:24px!important;min-height:184px!important;margin:0!important;border:1px solid #ffffff1f}
+body[data-look=glass] #allView .sora-source-catalog :is(.grid,#personal):not([data-sora-folded=true]):not([data-section-hidden]):not(.unused14){
+ display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(var(--tile19)*2.25)),1fr))!important;gap:var(--gap19)!important;grid-auto-flow:row!important}
+:root[data-sora-layout] body[data-look=glass] #allView .managed-row .site{
+ display:flex!important;align-items:center!important;direction:ltr!important;height:var(--row19)!important;min-height:var(--row19)!important;padding:5px 91px 5px 6px!important;gap:10px;background:linear-gradient(120deg,#ffffff15,#7fb4ff09)!important;border:1px solid #ffffff17!important;border-radius:18px!important;box-shadow:inset 0 1px #ffffff0c!important}
+:root[data-sora-layout] body[data-look=glass] #allView .managed-row .site .site-visual{display:grid!important;position:relative!important;width:var(--icon19)!important;height:var(--icon19)!important;min-height:0!important;flex:none;border-radius:13px!important}
+:root[data-sora-layout] body[data-look=glass] #allView .managed-row .site .info{display:block!important;position:static!important;min-width:0;flex:1;background:none!important;text-align:left;padding:0!important}
+body[data-look=glass] #allView .managed-row .site .info :is(.initial,em){display:none!important}
+body[data-look=glass] #allView .managed-row .site .info .sora-site-labels{display:grid!important;min-width:0;overflow:hidden}
+body[data-look=glass] #allView .managed-row .info :is(small,b){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body[data-look=glass] #allView .managed-row :is(.favstar,.sora-personal-menu){position:absolute!important;top:calc(50% - 21px)!important;left:auto!important;right:5px!important;width:42px!important;height:42px!important;min-height:0!important;padding:0!important;background:none!important;border:none!important}
+body[data-look=glass] #allView .managed-row .sora-personal-menu{right:47px!important}
+body[data-look=glass] #allView .managed-row .sora-dot{display:none!important}
+body .levels19{display:flex;width:100%;padding:4px;gap:4px;background:#070b1555;border-radius:17px;direction:ltr}
+body[data-look] .levels19 button{flex:1;color:#f8faff;width:auto!important;border:none;background:none;border-radius:14px;font-size:13px;min-width:0;padding:0!important}
+body[data-look] .levels19 button[aria-pressed=true]{background:var(--sora-tint)!important;color:#0b1622!important}
+body[data-look] .densityPanel19>button{margin-top:12px;color:var(--sora-tint)}
+.sitePreview19 .site-visual{display:grid!important;place-items:center;position:relative!important;aspect-ratio:1.8;width:100%;background:#2b354b;border-radius:18px;overflow:hidden}
+.sitePreview19 .site-visual img{max-width:100%;max-height:100%;object-fit:contain}
+.sitePreview19 .site-visual .initial{font-size:40px;position:static;width:60px;height:60px}
+#historyView #historyGrid[hidden],.lanes19[hidden]{display:none!important}
+#soraSearchView115 .missed19{margin:12px 0;padding:12px;background:#ffffff07;border-radius:16px;font-size:13px}
+.missed19 button{display:block;background:none;border:0;border-top:1px solid var(--line19);width:100%;min-height:43px;font-size:13px;text-align:start}
+body[data-look] .sora-settings-list>button{min-height:46px;padding-block:5px}
+body[data-look] .sora-settings-list{background:#a1c2f610!important;border:1px solid #ffffff10!important;border-radius:18px!important}
+@media (max-width:360px){body[data-look] #allView .catalog-tools12{gap:3px}body[data-look] #allView .catalog-tools12::before{font-size:16px}body[data-look] #allView .catalog-tools12 #healthRefresh{font-size:11px}}
+
+/* Workspace. Scroll remains inside each live column, even at its bounds. */
+body.workspace17 .sora-tabs,body.workspace17 .deskSlot{display:none!important}
+body.workspace17 #allView .desk15{display:block!important;width:100%;padding:0!important}
+body.workspace17 #allView .desk15 .lanes19{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start;overflow:visible}
+body.workspace17 #allView .lane19{min-width:0;margin:0!important;scroll-margin-top:9px;padding:6px 7px 9px;border-radius:20px;background:#6c8bbb0b;border:1px solid #ffffff10}
+body.workspace17 #allView .lane19.focused19{border-color:#95d0e742}
+body.workspace17 #allView .lane19 .section-head{min-height:38px!important;margin:0 4px 4px!important;gap:1px}
+body.workspace17 #allView .lane19 .section-head button.sora-fold{font-size:var(--face19);overflow:hidden;max-width:100%;white-space:nowrap;text-overflow:ellipsis;margin:0;min-height:38px}
+:root[data-sora-layout] body.workspace17 #allView .sora-source-catalog.desk15 .lane19 :is(.grid,#personal):not([data-sora-folded=true]):not([data-section-hidden]):not(.unused14){
+ display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-auto-flow:row!important;grid-auto-rows:max-content!important;max-height:max(164px,calc(100dvh - 128px - env(safe-area-inset-bottom)))!important;min-width:0!important;width:100%;overflow-y:auto!important;overflow-x:hidden!important;scrollbar-width:none;overscroll-behavior-y:contain;touch-action:pan-y;gap:calc(var(--gap19)*.55)!important;margin:0!important;padding:0!important}
+:root[data-sora-layout] body.workspace17 #allView .desk15 .lane19 .managed-row .site{
+ grid-template-columns:var(--icon19) minmax(0,1fr)!important;background:#adcaff0b!important;min-height:var(--row19)!important;height:var(--row19)!important;padding:4px 47px 4px 5px!important;gap:8px!important;box-shadow:inset 0 1px #ffffff0a!important}
+:root[data-sora-layout] body.workspace17 #allView .desk15 .lane19 .managed-row .site .site-visual{width:var(--icon19)!important;height:var(--icon19)!important;min-height:0!important}
+body.workspace17 #allView .lane19 .managed-row .favstar{display:none!important}
+body.workspace17 #allView .lane19 .managed-row .sora-personal-menu{top:calc(50% - 22px)!important;right:2px!important;width:44px!important;min-height:44px!important;margin:0!important}
+body.workspace17 #allView .lane19 .managed-row .site .info b{font-size:var(--face19)!important}
+body.workspace17 #allView .lane19 .managed-row .sora-dot{right:21px!important;width:4px!important;height:4px!important;bottom:7px!important}
+body.workspace17 #deskNav17{background:linear-gradient(165deg,#233047ee,#101724f5);box-shadow:inset 0 1px 1px #fff1}
+body.workspace17 #deskNav17 strong{padding-block:6px}
+body.workspace17 #deskNav17 button{font-weight:550}
+body.workspace17 #deskNav17 button[aria-pressed=true]{background:#80c7ff18}
+body.workspace17 #deskNav17 .sections17 button[aria-pressed=true]{background:#88ddff10;box-shadow:inset 3px 0 var(--sora-tint)}
+body.workspace17 #deskNav17 .sections17 button{height:auto;min-height:40px}
+body.workspace17 #allView #deskResume17:not([hidden]){display:flex;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;gap:8px;padding:6px 0 8px}
+body.workspace17 #deskResume17 .episode17{flex:0 0 min(82%,268px)}
+body.workspace17 #deskResume17 h2{display:none}
+body.workspace17 #deskResume17[hidden],body.workspace17 #allView #soraResume{display:none!important}
+body.workspace17 #allView .catalog-tools12{margin:7px 0!important}
+body.workspace17 #allView .catalog-tools12::before{content:'المواقع'}
+body.workspace17 #deskResume17 .episode17 .play17 strong{font-size:13px}
+body.workspace17 #allView .lane19:has([data-sora-folded=true]){padding-bottom:1px}
+@media (max-width:619px),(orientation:portrait){
+ body.workspace17{--nav19:clamp(86px,25vw,144px)}
+ body.workspace17 main{width:auto!important;padding:8px 0 30px!important;max-width:none!important;margin:0 9px 0 calc(var(--nav19) + 16px)!important}
+ body.workspace17 #deskNav17{display:flex;flex-direction:column;position:fixed;left:6px;width:var(--nav19);top:max(8px,env(safe-area-inset-top));bottom:max(10px,env(safe-area-inset-bottom));padding:6px;border:1px solid #ffffff13;border-radius:21px;z-index:23;overflow:hidden}
+ body.workspace17 #deskNav17 strong{text-align:center;direction:ltr;letter-spacing:1px;font-size:12px;color:var(--sora-tint)}
+ body.workspace17 #deskNav17 button{background:transparent;border:0;margin-block:2px;padding:5px;font-size:11px;text-align:start;display:flex;min-height:43px;width:100%;gap:4px;align-items:center;border-radius:11px;line-height:1.4}
+ body.workspace17 #deskNav17 button span{font-size:14px;color:var(--sora-tint)}
+ body.workspace17 #deskNav17 .sections17{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;border-block:1px solid #ffffff12}
+ body.workspace17 #deskNav17 .sections17 button{padding-inline:8px}
+ body.workspace17 #deskNav17 .sections17 :is(span,small){display:none}
+ body.workspace17 #allView .desk15 .lanes19{grid-template-columns:minmax(0,1fr)}
+ body.workspace17 #allView .catalog-tools12::before{display:none}
+ body.workspace17 #allView .catalog-tools12 #healthRefresh{margin-inline-end:auto;font-size:11px;padding:0}
+ body.workspace17 #allView .catalog-tools12{flex-wrap:wrap}
+ body.workspace17 main header .brand{font-size:12px;letter-spacing:1px}
+ body.workspace17 #sora86Settings .sora-settings-list button{min-width:0;min-height:46px;font-size:13px}
+ body.workspace17 #sora86Settings :is(.sora-settings-card,.sora-studio-stage,.sora-studio-toolbar,.sora-settings-list){max-width:100%;min-width:0}
+ body.workspace17 #deskResume17 .episode17{position:relative;border-radius:14px;background:#ffffff0c;overflow:hidden;display:flex;min-width:0}
+ body.workspace17 #deskResume17 button{padding:0;border:none;background:none;margin:0}
+ body.workspace17 #deskResume17 .play17{display:grid;grid-template-columns:54px 1fr;min-width:0;gap:2px 6px;align-items:center;text-align:start;flex:1}
+ body.workspace17 #deskResume17 .art17{grid-row:1/4;height:60px;display:grid;place-items:center;background:#ffffff0a}
+ body.workspace17 #deskResume17 .art17 img{width:100%;height:60px;object-fit:cover}
+ body.workspace17 #deskResume17 :is(strong,small){overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11px}
+ body.workspace17 #deskResume17 progress{width:100%;height:4px;accent-color:var(--sora-tint)}
+ body.workspace17 #deskResume17 .opts17{width:38px}
+ :root[data-sora-layout] body.workspace17 #allView .desk15 .lane19 :is(.grid,#personal):not([data-sora-folded=true]):not([data-section-hidden]):not(.unused14){max-height:46dvh!important}
+}
+@media (prefers-reduced-transparency:reduce){body[data-look] :is(.sora-tabs,.sora-settings-list,.actions19,#deskNav17){background:#181e2b!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}}
+@media (prefers-reduced-motion:no-preference){
+ :root:not(.sora-reduce-motion) body[data-look] button{transition:background-color .18s,transform .11s var(--ease19)}
+ :root:not(.sora-reduce-motion) body[data-look] :is(.site,.featureText19 button,.open19):active{transform:scale(.975)}
+ :root:not(.sora-reduce-motion) .actions19[open]{animation:appear19 .24s var(--ease19)}
+}
+@keyframes appear19{from{opacity:0;transform:translateY(20px) scale(.97)}to{opacity:1;transform:none}}

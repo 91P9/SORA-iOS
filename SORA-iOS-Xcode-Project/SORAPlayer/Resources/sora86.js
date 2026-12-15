@@ -509,11 +509,12 @@ function setTab86(tab,scroll=true){
  if(value==='home')scheduleResumeFade114();
  if(value==='search')window.dispatchEvent(new Event('sora-search14'));
  if(before===value){
+  if(scroll&&value==='home')window.soraHome19?.();
   if(scroll)window.scrollTo({top:0,behavior:reducedMotion()?'instant':'smooth'});
   return;
  }
  if(scroll)window.scrollTo({top:tabScroll115.get(value)||0,behavior:'instant'});
- if(!reducedMotion())views[value].animate([{opacity:.78,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:145,easing:'cubic-bezier(.2,.75,.25,1)'});
+ if(!reducedMotion())views[value].animate([{opacity:.78,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:230,easing:'cubic-bezier(.2,.75,.25,1)'});
 }
 // Updating the original function preserves all legacy call-sites (including the native Sources action).
 window.selectTab=setTab86;
@@ -870,8 +871,9 @@ function densitySettings13(parent){
  paint();
 }
 function layoutSettings(parent){
+ const sizes=boxCard(parent);sizes.append(txt('h3','كثافة العرض'),window.densityChoices19());
  densitySettings13(parent);
- const choices=['لوحة المصادر','الدليل السريع','الواجهة السينمائية'];
+ const choices=['سطح المكتب','زجاج','سينما'];
  const list=txt('div','','sora-layout-options');
  choices.forEach((title,index)=>{
   const value=index+1,button=txt('button','','sora-layout-choice');
@@ -879,7 +881,7 @@ function layoutSettings(parent){
   button.dataset.preview=String(value);
   const swatch=txt('span','','sora-layout-swatch');swatch.setAttribute('aria-hidden','true');for(let i=0;i<3;i++)swatch.append(document.createElement('i'));button.append(swatch,txt('strong',title));
   button.setAttribute('aria-pressed',String(Number(document.documentElement.dataset.soraLayout)===value));
-  button.onclick=()=>{if(save(layoutKey98,value)){applyLayout98();settingsPage('layout');haptic()}};
+  button.onclick=()=>{if(save(layoutKey98,value)){window.layout19(value);settingsPage('layout');haptic()}};
   list.append(button);
  });
  parent.append(list);
@@ -1518,7 +1520,7 @@ function mountPull15(){
  const home=()=>document.body.dataset.page==='home'&&!document.body.classList.contains('sora-site-active');
  addEventListener('touchstart',e=>{
   reset();
-  if(busy||!home()||scrollY>0||e.touches.length!==1||e.target.closest('input,textarea,dialog,.sora-tabs,.rail14,#formPanel'))return;
+  if(busy||!home()||scrollY>0||e.touches.length!==1||e.target.closest('input,textarea,dialog,.lane19,.sora-tabs,.rail14,#formPanel'))return;
   start=e.touches[0];
  },{passive:true});
  addEventListener('touchmove',e=>{
@@ -1545,7 +1547,7 @@ function init(){
  mountPull15();
  window.mountDiscovery14({
   el,txt,safeURL,episodeTitle121,makeEpisodeThumb,resumeEpisode,
-  collections:collections19,libraryItems:()=>[...episodes.filter(x=>x.position>=1),...favoriteEpisodes,...collections19.all()]
+  collections:collections19,applyPageZoom,libraryItems:()=>[...episodes.filter(x=>x.position>=1),...favoriteEpisodes,...collections19.all()]
  });
  applyPageZoom();settingsBackGesture121();
  addEventListener('scroll',scheduleResumeFade114,{passive:true});

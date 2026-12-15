@@ -1,6 +1,6 @@
 'use strict';
 // One local index for the library and search. No query is sent until submit.
-window.mountDiscovery14=function({el,txt,safeURL,episodeTitle121,makeEpisodeThumb,resumeEpisode,libraryItems,collections}){
+window.mountDiscovery14=function({el,txt,safeURL,episodeTitle121,makeEpisodeThumb,resumeEpisode,libraryItems,collections,applyPageZoom}){
  const rail=txt('nav','','rail14');
  rail.setAttribute('aria-label','أقسام المواقع');
  const tools=document.querySelector('.catalog-tools12');
@@ -30,7 +30,7 @@ window.mountDiscovery14=function({el,txt,safeURL,episodeTitle121,makeEpisodeThum
   }
  }
  catalog();
- window.mountDesk15(rail,tools);
+ window.mountDesk15(rail,tools,applyPageZoom);
  window.addEventListener('sora-catalog14',catalog);
  const form=el('search94'),field=form.querySelector('input');
  const local=txt('section','','matches14');
@@ -100,7 +100,7 @@ window.mountDiscovery14=function({el,txt,safeURL,episodeTitle121,makeEpisodeThum
 
 
 // A second layout over the same live catalog, including favorites and health.
-window.mountDesk15=function(rail,tools){
+window.mountDesk15=function(rail,tools,applyPageZoom){
  const catalog=tools.parentElement,slot=document.createElement('div');
  slot.className='deskSlot';rail.before(slot);slot.append(rail);
  const button=document.createElement('button');
@@ -150,11 +150,13 @@ window.mountDesk15=function(rail,tools){
   localStorage.setItem(key,on?'1':'0');
   rail.scrollTo(0,0);
  }
- display(localStorage.getItem(key)==='1');
+ if(window.mountWorkspace19)window.mountWorkspace19({rail,tools,display,applyPageZoom});
+ else display(localStorage.getItem(key)==='1');
  button.onclick=()=>{
   const on=catalog.classList.contains('desk15');
-  const items=[{title:'سطح المكتب',icon:'desktopcomputer',selected:on,action:()=>display(true)},
-   {title:'الهاتف',icon:'iphone',selected:!on,action:()=>display(false)}];
+  const items=[{title:'سطح المكتب',icon:'desktopcomputer',selected:on,action:()=>window.layout19(1)},
+   {title:'زجاج',icon:'square.on.square',selected:document.body.dataset.look==='glass',action:()=>window.layout19(2)},
+   {title:'سينما',icon:'tv',selected:document.body.dataset.look==='cinema',action:()=>window.layout19(3)}];
   if(window.soraPlayerUI112?.native(button,items))return;
   const menu=document.createElement('dialog');menu.className='deskMenu';
   for(const item of items){
@@ -175,6 +177,15 @@ window.mountDesk15=function(rail,tools){
   for(const b of sidebar.querySelectorAll('[data-destination]'))b.setAttribute('aria-pressed',String(b.dataset.destination===chosen));
   if(page!=='home'){sync17();return}
   if(!rail.offsetWidth&&!sidebar.offsetWidth)return;
+  if(window.soraJump19&&document.body.classList.contains('workspace17')){
+   const lanes=[...catalog.querySelectorAll('.lane19')];
+   const row=lanes.find(group=>{const b=group.getBoundingClientRect();return b.top<=innerHeight*.42&&b.bottom>innerHeight*.42});
+   if(row){
+    const same=lanes.find(g=>g.dataset.section===sidebar.dataset.activeSection);
+    if(!same||Math.abs(row.offsetTop-same.offsetTop)>3)row.onpointerdown();
+   }
+   sync17();return;
+  }
   const buttons=[...rail.children];
   let active=null;
   for(const b of buttons){
