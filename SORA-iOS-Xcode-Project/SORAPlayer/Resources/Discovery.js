@@ -1,6 +1,6 @@
 'use strict';
 // One local index for the library and search. No query is sent until submit.
-window.mountDiscovery14=function({el,txt,safeURL,episodeTitle121,makeEpisodeThumb,resumeEpisode,libraryItems}){
+window.mountDiscovery14=function({el,txt,safeURL,episodeTitle121,makeEpisodeThumb,resumeEpisode,libraryItems,collections}){
  const rail=txt('nav','','rail14');
  rail.setAttribute('aria-label','أقسام المواقع');
  const tools=document.querySelector('.catalog-tools12');
@@ -39,6 +39,12 @@ window.mountDiscovery14=function({el,txt,safeURL,episodeTitle121,makeEpisodeThum
   const words=searchWords(field.value);
   const matches=s=>{const t=searchWords(s).join(' ');return words.every(w=>t.includes(w))};
   local.replaceChildren();
+  const queries=read('sora.searches.19',[]);
+  if(!words.length&&Array.isArray(queries)&&queries.length){
+   const row=txt('div','','rail14');
+   for(const q of queries){const chip=txt('button',q);chip.onclick=()=>{field.value=q;find();form.requestSubmit()};row.append(chip)}
+   const clear=txt('button','مسح السجل');clear.onclick=()=>{localStorage.removeItem('sora.searches.19');find()};row.append(clear);local.append(row);
+  }
   const seen=new Set();
   function group(heading,entries,site){
    const row=txt('div','','rail14');
@@ -73,10 +79,15 @@ window.mountDiscovery14=function({el,txt,safeURL,episodeTitle121,makeEpisodeThum
    const show=mode==='all'||tile.dataset.phase===mode;
    tile.hidden=!show;if(show)visible++;
   }
-  none.hidden=visible>0||mode==='all';
+  const saved=['later','done'].includes(mode);
+  history.hidden=saved;
+  collections.display(mode);
+  none.hidden=saved||visible>0||mode==='all';
  }
+ const savedGrid=txt('div','');savedGrid.id='shelf19';savedGrid.hidden=true;history.after(savedGrid);
+ window.addEventListener('sora-collections19',filterLibrary);
  const none=txt('p','ما فيه حلقات بهذا التصنيف','empty');none.hidden=true;
- for(const [value,label] of [['all','الكل'],['watching','قيد المشاهدة'],['done','تمت مشاهدتها']]){
+ for(const [value,label] of [['all','الكل'],['watching','قيد المشاهدة'],['later','المشاهدة لاحقًا'],['done','المكتملة']]){
   const button=txt('button',label);button.type='button';
   button.setAttribute('aria-pressed',String(mode===value));
   button.onclick=()=>{mode=value;for(const b of picker.children)b.setAttribute('aria-pressed',String(b===button));filterLibrary()};

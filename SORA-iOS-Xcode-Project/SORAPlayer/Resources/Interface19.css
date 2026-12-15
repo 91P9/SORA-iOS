@@ -1,0 +1,18 @@
+/* SORA 19 • surfaces shared by the catalog, saved works and native fallback */
+:root{--ink19:#f5f7fd;--surface19:rgba(31,37,49,.84);--line19:#fff1;--muted19:#a5b0c5;--ease19:cubic-bezier(.2,.8,.24,1)}
+#undo19,.actions19{border:1px solid #ffffff24;box-shadow:inset 0 1px #ffffff12,0 12px 44px #0004;border-radius:24px;color:var(--ink19);background:#1b2231eb;-webkit-backdrop-filter:blur(23px);backdrop-filter:blur(23px)}
+#undo19{position:fixed;z-index:99999;bottom:calc(env(safe-area-inset-bottom) + 85px);left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:4px 14px;width:min(324px,90vw);font-size:14px}
+#undo19 button{min-height:42px;background:none;color:var(--sora-tint)}
+.actions19{width:min(410px,94vw);margin:auto auto max(14px,env(safe-area-inset-bottom));padding:10px 16px;max-height:86dvh}
+.actions19::backdrop{background:#03071188}
+.actions19 strong{font-size:13px;display:block;margin:7px 0 10px;color:#aec1dc;text-align:center}
+.actions19 button{display:block;background:none;border:0;border-top:1px solid var(--line19);min-height:47px;width:100%;font-size:15px;color:white}
+.actions19 button.destructive{color:#ff8d91}
+#shelf19:not([hidden]){display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr));gap:12px}
+#shelf19 .saved19{background:var(--surface19);position:relative;border-radius:17px;overflow:hidden}
+.saved19 .open19{background:none;display:grid;width:100%;min-width:0;padding:0 0 10px;text-align:start;gap:3px}
+.saved19 :is(strong,small){min-width:0;padding:1px 10px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:13px}
+.saved19 small{color:var(--muted19);font-size:11px}
+.saved19 .art19{aspect-ratio:16/9;display:grid;place-items:center;background:linear-gradient(140deg,#2c4058,#1c2436);margin-bottom:5px;overflow:hidden}
+.art19 img{width:100%;height:100%;object-fit:cover}
+.saved19 .more19{position:absolute;inset:5px auto auto 5px;min-width:42px;height:40px;padding:0;background:#090e18bf;border-radius:22px}

@@ -271,9 +271,15 @@ function bad(raw){try{const u=new URL(typeof raw==='string'?raw:raw?.url||raw,lo
 const isAdElement=e=>e&&/^(SCRIPT|IFRAME|IMG|OBJECT|EMBED|LINK)$/.test(e.tagName)&&bad(e.getAttribute('src')||e.getAttribute('href')||e.getAttribute('data')||'about:blank');
 // Avoid hiding ambiguous player wrappers or controls. Native WebKit blocks ad requests.
 const css='ins.adsbygoogle,[id^="google_ads_iframe"],[id^="div-gpt-ad"],ins[data-ad-slot],iframe[id^="google_ads_iframe"]{display:none!important;visibility:hidden!important;}';
-function installStyle(){const root=document.head||document.documentElement;if(!root)return false;if(!document.getElementById('sora45ad')){const s=document.createElement('style');s.id='sora45ad';s.textContent=css;root.appendChild(s)}if(topFrame){let m=document.querySelector('meta[name="viewport"]');if(!m){m=document.createElement('meta');m.name='viewport';root.append(m)}const value='width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';if(m.content!==value)m.content=value;}return true}
+function installStyle(){const root=document.head||document.documentElement;if(!root)return false;if(!document.getElementById('sora45ad')){const s=document.createElement('style');s.id='sora45ad';s.textContent=css;root.appendChild(s)}if(topFrame){let m=document.querySelector('meta[name="viewport"]');if(!m){m=document.createElement('meta');m.name='viewport';root.append(m)}if(!m.content)m.content='width=device-width,initial-scale=1,viewport-fit=cover';}return true}
 if(!installStyle()){const o=new MutationObserver(()=>{if(installStyle())o.disconnect()});o.observe(document,{childList:true,subtree:true})}document.addEventListener('DOMContentLoaded',installStyle,{once:true});
-if(topFrame)for(const n of ['gesturestart','gesturechange','gestureend'])addEventListener(n,e=>e.preventDefault(),{passive:false});
+// Pinch eligibility belongs to the native scroll view. Do not eat a multi-touch gesture.
+window.soraCompatibility19=enabled=>{
+ for(const id of ['sora-early-shield','sora45ad']){
+  const style=document.getElementById(id);
+  if(style)style.disabled=!!enabled;
+ }
+};
 // Native WKContentRuleList filters requests without changing site API semantics.
 // Do not override fetch, XHR, DOM insertion or resource setters: players can depend on their native behavior.
 let clickTime=0;document.addEventListener('pointerdown',e=>{if(e.isTrusted)clickTime=Date.now()},{capture:true,passive:true});
@@ -295,8 +301,6 @@ function watch(){if(!document.documentElement)return;let pending=new Set(),timer
 function soraFixPage(){const root=document.documentElement;if(!root)return;installStyle();
  if(!document.getElementById('sora-caption-font-v72')){const s=document.createElement('style');s.id='sora-caption-font-v72';s.textContent='video.sora-captions-v72::cue {font-size:clamp(14px,2.8vw,20px)!important;line-height:1.22!important;color:#fff!important;background-color:#090910e8!important;text-shadow:0 1px 3px #000c!important}';(document.head||root).append(s)}if(!document.getElementById('sora50fixed')){const st=document.createElement('style');st.id='sora50fixed';st.textContent='html{-webkit-text-size-adjust:100%;touch-action:pan-y;overflow-x:clip;max-width:100%}body{overflow-x:clip;max-width:100%}img,video,iframe,canvas{max-width:100%}body>main,body>section{min-width:0;max-width:100%} input:not([type=range]):focus,textarea:focus,select:focus{font-size: max(16px, 1em)!important}';(document.head||root).appendChild(st)}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',soraFixPage,{once:true});else soraFixPage();
-// Block page pinch, not video fullscreen APIs.
-for(const n of ['touchstart','touchmove'])addEventListener(n,e=>{if(e.touches.length>1&&e.cancelable&&!document.fullscreenElement&&!document.webkitFullscreenElement)e.preventDefault()},{capture:true,passive:false});
 // Gesture controls on compatible inline HTML5 video. Never intercept existing buttons or scrubbers.
 let g=null,pending=null,tapTimer,holdTimer,controls=null,lock=null,lockBadge=null,holdBadge=null,suppress=0;let keepControls=null;const interactedVideos=new WeakSet(),autoLandscapeTried=new WeakSet();let lastViewportResize=-Infinity;addEventListener('resize',()=>{lastViewportResize=performance.now()},{passive:true});
 // 5.4: three choices. Native iPhone is a deliberate action, not automatic.
@@ -1258,8 +1262,8 @@ function collect(){const now=Date.now();for(const v of document.querySelectorAll
 addEventListener('pointerdown',e=>{if(!e.isTrusted)return;for(const v of collect()){if(!visible(v)||!v.paused)continue;const r=v.getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom){const t=track(v);t.intent=true;t.initial=!t.started;t.touched=Date.now();t.at=t.touched;t.reported=false;}}},true);
 function scan(){if(document.hidden)return;for(const v of collect()){if(!visible(v)||v.seeking)continue;const t=track(v),now=Date.now(),time=v.currentTime||0;if(v.paused&&!v.error&&!(t.intent&&t.initial&&now-t.touched<45000&&v.networkState!==0))continue;if(!v.paused&&!t.intent){t.intent=true;t.at=now;t.time=time;}if(!v.paused&&t.intent&&!v.seeking&&!v.error&&!v.ended&&v.readyState<3&&now-t.at>4500&&now-(t.gap94||0)>15000){
  try{const ranges=v.buffered;for(let i=0;i<ranges.length-1;i++){const end=ranges.end(i),next=ranges.start(i+1);if(Math.abs(time-end)<.16&&next>time&&next-time<.42&&ranges.end(i+1)-next>.3){t.gap94=now;v.currentTime=next+.025;break}}}catch{}
- }if(Math.abs(time-t.time)>.3){t.time=time;t.at=now;t.reported=false;continue;}const networkError=v.error?.code===2||(v.error?.code===4&&t.initial&&!!(v.currentSrc||v.src));if(t.intent&&(!t.reported||now-t.reportAt>55000)&&now-t.at>16000&&(networkError||(!v.error&&v.readyState<3)))send(v,'stall');}}
-function start(){clearInterval(timer);collect();timer=setInterval(scan,3000)}start();addEventListener('pagehide',()=>clearInterval(timer));addEventListener('pageshow',e=>{if(e.persisted)start()});
+ }if(Math.abs(time-t.time)>.3){t.time=time;t.at=now;t.reported=false;continue;}const networkError=v.error?.code===2||(v.error?.code===4&&t.initial&&!!(v.currentSrc||v.src));if(t.intent&&(!t.reported||now-t.reportAt>55000)&&now-t.at>10500&&(networkError||(!v.error&&v.readyState<3)))send(v,'stall');}}
+function start(){clearInterval(timer);collect();timer=setInterval(scan,2400)}start();addEventListener('pagehide',()=>clearInterval(timer));addEventListener('pageshow',e=>{if(e.persisted)start()});
 })();
 
 // Watch actual episode taps without swallowing the page's events.
@@ -1311,19 +1315,24 @@ function start(){clearInterval(timer);collect();timer=setInterval(scan,3000)}sta
   if(location.href!==start||document.readyState!=='complete'||!document.body||document.hidden)return;
   const text=document.body.innerText.trim();
   if(text){
-   if(!window.__soraAssist18&&text.length<1600&&/an error occurred in the server components render|^(502 bad gateway|503 service unavailable)/i.test(text))suggest('error');
-   return;
+   if(text.length<1500&&/an error occurred in the server components render|^(502 bad gateway|503 service unavailable|504 gateway timeout|خطأ في الخادم|الخدمة غير متاحة|تعذر الاتصال بالخادم|تعذّر تحميل الصفحة)/i.test(text)){
+    suggest('error');return
+   }
+   if(!/^(?:[.…·\s]+|جار[يٍ]? (?:التحميل|الفتح)|loading)[.…\s]*$/i.test(text))return;
   }
   const visible=n=>{
    const r=n.getBoundingClientRect();
-   return r.width>=28&&r.height>=24&&r.bottom>0&&r.top<innerHeight&&getComputedStyle(n).visibility!=='hidden';
+   const interactive=/^(FORM|INPUT|BUTTON|VIDEO)$/.test(n.tagName);
+   return r.width>=(interactive?32:104)&&r.height>=(interactive?28:56)&&r.bottom>0&&r.top<innerHeight&&getComputedStyle(n).visibility!=='hidden'&&getComputedStyle(n).opacity!=='0';
   };
   if([...document.querySelectorAll('video,canvas,iframe,input,form,button,a[href],img,svg')].some(visible))return;
   suggest('blank')
  }
- const watch=()=>setTimeout(checkBlank,8000);
+ let retryBlank;
+ const watch=()=>setTimeout(()=>{checkBlank();retryBlank=setTimeout(checkBlank,7500)},5500);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&document.readyState==='complete'){clearTimeout(retryBlank);retryBlank=setTimeout(checkBlank,3800)}});
  const blankTimer=document.readyState==='complete'?watch():null;
  let afterLoad;
  if(!blankTimer)addEventListener('load',()=>{afterLoad=watch()},{once:true});
- addEventListener('pagehide',()=>{clearTimeout(timer);clearTimeout(blankTimer);clearTimeout(afterLoad)});
+ addEventListener('pagehide',()=>{clearTimeout(timer);clearTimeout(blankTimer);clearTimeout(afterLoad);clearTimeout(retryBlank)});
 })();

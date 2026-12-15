@@ -30,7 +30,71 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private let dockSelection = UIView()
     private var dockIndex: Int?
     private var resumeRequest: (url: URL, position: Double)?
-    private var zoomAllowed = false
+    private var zoomAllowed = true
+    private var webDensity: CGFloat = 1
+    private var recentPages: [URL: (url: URL, offset: CGPoint, at: Date)] = [:]
+    private var restoreOffset: (url: URL, offset: CGPoint)?
+    private var temporaryCompatibility = false
+    private var returnedToCatalog = false
+    private let pageSizesKey = "sora.pageSizes.19"
+
+    private func rememberPage() {
+        guard !browser.isHidden, let key = siteRoot, let url = browser.url,
+              key.host == url.host, NavigationPolicy19.publicPage(url), !browser.isLoading else { return }
+        recentPages[key] = (url, browser.scrollView.contentOffset, Date())
+        if recentPages.count > 12, let oldest = recentPages.min(by: { $0.value.at < $1.value.at })?.key {
+            recentPages.removeValue(forKey: oldest)
+        }
+    }
+
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        recentPages.removeAll()
+        if browser.isHidden { browser.loadHTMLString("", baseURL: nil); siteRoot = nil }
+    }
+
+    private func applyPageSize(_ url: URL?) {
+        let sizes = UserDefaults.standard.dictionary(forKey: pageSizesKey) as? [String:Double] ?? [:]
+        let value = sizes[url?.host?.lowercased() ?? ""].map { CGFloat($0) } ?? webDensity
+        browser.pageZoom = min(1.4, max(0.68, value))
+    }
+
+    @objc private func switchSite19() {
+        guard !browser.isHidden, presentedViewController == nil else { return }
+        home.evaluateJavaScript("window.soraPickerSnapshot19?.() || window.soraCatalogSnapshot()") { [weak self] result, _ in
+            guard let self, !self.browser.isHidden, self.presentedViewController == nil,
+                  let text = result as? String, let data = text.data(using: .utf8),
+                  let groups = try? JSONDecoder().decode([CatalogGroup19].self, from: data) else { return }
+            let picker = SitePicker19(groups: groups, selected: self.siteRoot) { [weak self] url in
+                guard let self, !self.browser.isHidden, url != self.siteRoot else { return }
+                self.open(url)
+                self.home.callAsyncJavaScript("recordRecent(url)", arguments: ["url": url.absoluteString], in: nil, in: .page, completionHandler: nil)
+            }
+            let host = UIHostingController(rootView: picker)
+            host.view.backgroundColor = .clear
+            host.modalPresentationStyle = .pageSheet
+            host.sheetPresentationController?.detents = [.medium(), .large()]
+            host.sheetPresentationController?.prefersGrabberVisible = true
+            self.present(host, animated: true)
+        }
+    }
+
+    private func saveForLater19() {
+        guard let url = browser.url, NavigationPolicy19.publicPage(url), url.path.count > 1 || url.query != nil else {
+            notice("افتح صفحة العمل أو الحلقة أولًا"); return
+        }
+        let payload = ["url": url.absoluteString, "title": String((browser.title ?? url.host ?? "حلقة").prefix(180))]
+        home.callAsyncJavaScript("return window.soraSaveLater19?.(item) ?? false", arguments: ["item":payload], in: nil, in: .page) { [weak self] result in
+            let ok = (try? result.get()) as? Bool
+            self?.notice(ok == true ? "حُفظت في المشاهدة لاحقًا" : "تعذّر الحفظ في المكتبة")
+        }
+    }
+
+    @objc private func pullSite19(_ control: UIRefreshControl) {
+        control.endRefreshing()
+        if !cinema && !recoveryRunning { refresh() }
+    }
+
     private var dockFeedback = UISelectionFeedbackGenerator()
     private var searchTasks: [String: Task<Void, Never>] = [:]
     private var backgroundWork: [String: UIBackgroundTaskIdentifier] = [:]
@@ -44,8 +108,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
         config.urlCache = nil
-        config.timeoutIntervalForRequest = 8
-        config.timeoutIntervalForResource = 9
+        config.timeoutIntervalForRequest = 12
+        config.timeoutIntervalForResource = 15
         return URLSession(configuration: config, delegate: SoraSearchRedirectPolicy(), delegateQueue: nil)
     }()
     private let sourceDockRestore = UIButton(type: .system)
@@ -299,7 +363,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
         if state != "loading" && state != "running" { finishBackgroundWork("proxies") }
         home?.callAsyncJavaScript("window.soraProxyAuditUpdate?.(state,total,checked,live,quarantined,mode,details)",
-                                  arguments: ["mode": scanMode17, "details": automaticConnection.auditDetails, "state": state, "total": total, "checked": checked, "live": live, "quarantined": quarantined],
+                                  arguments: ["mode": scanMode17, "details": automaticConnection.auditDetails.merging(["playback19": automaticConnection.verifiedRoutes]) { _, new in new }, "state": state, "total": total, "checked": checked, "live": live, "quarantined": quarantined],
                                   in: nil, in: .page, completionHandler: nil)
     }
 
@@ -681,6 +745,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private func makeWeb(homePage: Bool) -> WKWebView {
         let c = WKWebViewConfiguration()
         c.websiteDataStore = .default()
+        c.ignoresViewportScaleLimits = !homePage
         c.allowsInlineMediaPlayback = true
         c.allowsPictureInPictureMediaPlayback = true
         c.allowsAirPlayForMediaPlayback = true
@@ -743,6 +808,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             self.home.callAsyncJavaScript("window.soraConnectionStatus?.(state,message)", arguments: ["state":state,"message":message], in: nil, in: .page, completionHandler: nil)
         }
         home = makeWeb(homePage: true); browser = makeWeb(homePage: false)
+        let pull = UIRefreshControl()
+        pull.addTarget(self, action: #selector(pullSite19(_:)), for: .valueChanged)
+        browser.scrollView.refreshControl = pull
         previews = SoraPreviewCapture(host: view) { [weak self] url, image in
             self?.home.callAsyncJavaScript("window.soraPreviewResult?.(url,image)", arguments: ["url": url, "image": image ?? ""], in: nil, in: .page, completionHandler: nil)
         }
@@ -785,8 +853,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         titleLabel.isUserInteractionEnabled = true
         titleLabel.accessibilityTraits = .button
-        titleLabel.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(showHomeSources)))
-        [more,reload,titleLabel,back].forEach { bar.addArrangedSubview($0) }
+        titleLabel.accessibilityHint = "تبديل الموقع"
+        titleLabel.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(switchSite19)))
+        let catalogButton = control("square.grid.2x2", "العودة إلى سورا", #selector(showHomeSources))
+        [more,reload,titleLabel,catalogButton,back].forEach { bar.addArrangedSubview($0) }
         // An opaque backing covers the entire rectangular region behind the rounded bar.
         // The bar itself remains clipped to a continuous rounded outline.
         barContainer.backgroundColor = UIColor(red: 0.06, green: 0.06, blue: 0.09, alpha: 1)
@@ -1430,9 +1500,16 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         browser.transform = .identity
         backPanInProgress = false
         resumeRequest = nil
+        let wasCinema = cinema
         cinema = false
         barContainer.isHidden = true
-        if !browser.isHidden { browser.stopLoading(); browser.loadHTMLString("", baseURL: nil); browser.isHidden = true; home.isHidden = false; originalURL = nil }
+        if !browser.isHidden {
+            rememberPage()
+            returnedToCatalog = pageLoaded && !browser.isLoading && !proxyInUse && !wasCinema
+            browser.pauseAllMediaPlayback(completionHandler: nil)
+            browser.stopLoading()
+            browser.isHidden = true; home.isHidden = false; originalURL = nil
+        }
         sourceDock.isHidden = true; sourceDockRestore.isHidden = true
         sourceDockCollapsed = false
         setBrowserDockInset(false)
@@ -1512,14 +1589,23 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             if (result as? Bool) != true { self.showHomeSources() }
         }
     }
-    private func open(_ url: URL, position: Double? = nil) {
+    private func open(_ requested: URL, position: Double? = nil) {
+        rememberPage()
+        let previousRoot = siteRoot
+        let stored = position == nil ? recentPages[requested] : nil
+        let useStored = stored.map { Date().timeIntervalSince($0.at) < 3600 && !isBlockedURL($0.url) } ?? false
+        let url = useStored ? (stored?.url ?? requested) : requested
+        let reuse = returnedToCatalog && browser.isHidden && previousRoot == requested && position == nil && browser.url == url && !browser.isLoading
+        returnedToCatalog = false
+        restoreOffset = useStored && !reuse ? stored.map { ($0.url, $0.offset) } : nil
+        temporaryCompatibility = false
         guard !isBlockedURL(url) else { notice("هذا الرابط محظور في إعدادات الحماية"); return }
         pageGeneration += 1
         resumeRequest = position.map { (url, $0) }
         lastPopup = nil
         lastMediaRecovery = .distantPast; mediaRecoveryKey = nil
         let generation = pageGeneration
-        siteRoot = url; pendingPageURL = url
+        siteRoot = requested; pendingPageURL = url
         recoveryRunning = false; proxyInUse = false; recoveryCount = 0; pageLoaded = false
         automaticConnection.reset()
         if !home.isHidden {
@@ -1532,7 +1618,16 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         sourceDockCollapsed = true
         sourceDock.isHidden = true
         setBrowserDockInset(false)
+        applyPageSize(url)
+        if reuse { pageLoaded = true; return }
+        if automaticConnection.reuseForPlayback(url) {
+            proxyInUse = true
+            titleLabel.text = "استعادة الاتصال السابق…"
+            browser.load(URLRequest(url: url))
+            return
+        }
         browser.load(URLRequest(url: url))
+        guard NavigationPolicy19.publicPage(url) else { return }
         automaticConnection.preload()
         // A normal navigation is attempted first. Only a detected network/region failure
         // starts SOCKS5 discovery; no system VPN or user configuration is needed.
@@ -1545,7 +1640,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     private func retryWithAlternative(_ url: URL, validationURL: URL? = nil, media: Bool = false, playbackFailure: Bool = false, position: Double? = nil) {
         guard !browser.isHidden, !recoveryRunning, recoveryCount < 6,
-              url.scheme == "https", url.host != nil, url.user == nil, url.password == nil,
+              NavigationPolicy19.publicPage(url), validationURL.map(NavigationPolicy19.publicPage) ?? true,
               !isBlockedURL(url), !isBlockedURL(validationURL) else { return }
         recoveryRunning = true
         if !playbackFailure { mediaRecoveryKey = nil }
@@ -1663,8 +1758,29 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 })
             }
         }
+        protection.append(action(temporaryCompatibility ? "استعادة إخفاء الإعلانات" : "إصلاح عرض الصفحة مؤقتًا", "wand.and.stars") { c in
+            c.temporaryCompatibility.toggle()
+            c.browser.callAsyncJavaScript("window.soraCompatibility19?.(enabled)", arguments:["enabled": c.temporaryCompatibility], in:nil, in:.page, completionHandler:nil)
+        })
+        let pageHost = browser.url?.host?.lowercased() ?? ""
+        let savedSize = (UserDefaults.standard.dictionary(forKey: pageSizesKey) as? [String:Double])?[pageHost]
+        let zoomItems: [UIMenuElement] = [0,70,80,90,100,110,125,140].map { size in
+            let label = size == 0 ? "حسب كثافة سورا" : "\(size)٪"
+            return UIAction(title: label, state: Int(((savedSize ?? 0)*100).rounded()) == size ? .on : .off) { [weak self] _ in
+                guard let self, !pageHost.isEmpty else { return }
+                var saved = UserDefaults.standard.dictionary(forKey:self.pageSizesKey) as? [String:Double] ?? [:]
+                saved[pageHost] = size == 0 ? nil : Double(size) / 100
+                UserDefaults.standard.set(saved,forKey:self.pageSizesKey)
+                self.applyPageSize(self.browser.url)
+            }
+        }
         return [
-            action("تحديث الصفحة", "arrow.clockwise") { $0.refresh() },
+            action("تبديل الموقع", "rectangle.on.rectangle") { $0.switchSite19() },
+            action("رئيسية الموقع", "house") { c in
+                if let site = c.siteRoot { c.recentPages[site] = nil; c.cancelPendingRecovery(); c.browser.load(URLRequest(url:site)) }
+            },
+            action("المشاهدة لاحقًا", "bookmark") { $0.saveForLater19() },
+            UIMenu(title: "حجم هذا الموقع", image: UIImage(systemName:"textformat.size"), children:zoomItems),
             player,
             UIMenu(title: "الاتصال", image: UIImage(systemName: "wifi"), children: network),
             UIMenu(title: "الحماية", image: UIImage(systemName: "shield"), children: protection),
@@ -1718,6 +1834,16 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private func handleMedia(_ message: WKScriptMessage) {
         guard !browser.isHidden, let body = message.body as? [String: Any],
               let kind = body["kind"] as? String else { return }
+        if kind == "later19" {
+            guard message.frameInfo.isMainFrame, presentedViewController == nil else { return }
+            let sheet = UIAlertController(title: "حفظ للمشاهدة لاحقًا؟", message: browser.title, preferredStyle: .alert)
+            let page = browser.url
+            sheet.addAction(UIAlertAction(title:"حفظ",style:.default) { [weak self] _ in
+                if self?.browser.url == page { self?.saveForLater19() }
+            })
+            sheet.addAction(UIAlertAction(title:"إلغاء",style:.cancel))
+            present(sheet,animated:true); return
+        }
         if kind == "assist17" {
             guard message.frameInfo.isMainFrame, !browser.isLoading, !recoveryRunning,
                   UIApplication.shared.applicationState == .active, presentedViewController == nil,
@@ -1764,7 +1890,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             return
         }
         guard ["network", "stall"].contains(kind), !recoveryRunning, recoveryCount < 6,
-              Date().timeIntervalSince(lastMediaRecovery) > 25,
+              Date().timeIntervalSince(lastMediaRecovery) > 14,
               let page = browser.url ?? siteRoot, !isBlockedURL(page) else { return }
         // Never try to work around a user or built-in block rule. Avoid separate
         // probing of signed URLs, blob URLs, credentials, or non-HTTPS media.
@@ -1872,8 +1998,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             return
         }
         if message.name == "soraZoom", message.webView === home, message.frameInfo.isMainFrame,
-           let payload = message.body as? [String: Bool], let allowed = payload["allowed"] {
+           let payload = message.body as? [String: Any], let allowed = payload["allowed"] as? Bool {
             zoomAllowed = allowed
+            if let size = payload["size"] as? Double { webDensity = CGFloat(size) }
+            applyPageSize(browser.url)
             for webView in [home, browser] {
                 webView?.scrollView.pinchGestureRecognizer?.isEnabled = allowed
                 if !allowed { webView?.scrollView.setZoomScale(1, animated: false) }
@@ -1946,12 +2074,24 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         finishRefresh(navigation)
-        guard webView === browser else { return }
+        guard webView === browser, !browser.isHidden else { return }
+        temporaryCompatibility = false
+        applyPageSize(browser.url)
+        if let saved = restoreOffset, browser.url == saved.url {
+            let token = pageGeneration
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.25) { [weak self] in
+                guard let self, token == self.pageGeneration, self.browser.url == saved.url,
+                      !self.browser.scrollView.isDragging, self.browser.scrollView.contentOffset.y <= 1 else { return }
+                let scroll = self.browser.scrollView
+                scroll.setContentOffset(CGPoint(x:0,y:min(saved.offset.y,max(0,scroll.contentSize.height-scroll.bounds.height))),animated:false)
+            }
+        }
+        restoreOffset = nil
         pageLoaded = true; pendingPageURL = browser.url
         titleLabel.text = browser.url?.host ?? "سورا"
         browser.scrollView.pinchGestureRecognizer?.isEnabled = zoomAllowed
         syncCatalog()
-        if let request = resumeRequest, browser.url?.host == request.url.host, browser.url?.path == request.url.path, browser.url?.query == request.url.query {
+        if let request = resumeRequest, let current = browser.url, NavigationPolicy19.episode(current) == NavigationPolicy19.episode(request.url) {
             resumeRequest = nil
             browser.callAsyncJavaScript("window.soraResumeEpisode?.(position)", arguments: ["position": request.position],
                                         in: nil, in: .page, completionHandler: nil)
@@ -1969,7 +2109,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             if ["not available in your country", "not available in your region",
                 "not available in your location", "geo-blocked", "geoblocked",
                 "region restricted", "access denied", "an error occurred in the server components render",
-                "502 bad gateway", "503 service unavailable"].contains(where: text.contains) {
+                "502 bad gateway", "503 service unavailable", "تعذر الاتصال بالخادم", "الخدمة غير متاحة", "حدث خطأ في الخادم"].contains(where: text.contains) {
                 if let url = self.browser.url ?? self.siteRoot { self.retryWithAlternative(url) }
             }
         }
@@ -2086,7 +2226,13 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                url != browser.url {
                 cancelPendingRecovery(); recoveryCount = 0; lastMediaRecovery = .distantPast
             }
-            // Popup frames can be ad traps; actual new windows are never created by this app.
+            if navigationAction.targetFrame?.isMainFrame == true, proxyInUse, !NavigationPolicy19.publicPage(url) {
+                automaticConnection.reset(); proxyInUse = false; cancelPendingRecovery()
+                if scheme != "https" {
+                    decisionHandler(.cancel); notice("الاتصال غير مشفّر. أوقفت التحويل."); return
+                }
+            }
+            // Only follow a direct user link. Keep cross-origin destinations behind confirmation.
             if navigationAction.targetFrame == nil {
                 let sameHost = url.host?.lowercased() == browser.url?.host?.lowercased()
                 if sameHost && navigationAction.navigationType == .linkActivated {
@@ -2094,7 +2240,17 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                     decisionHandler(.cancel)
                     pendingPageURL = url; browser.load(navigationAction.request); return
                 }
-                decisionHandler(.cancel); return
+                decisionHandler(.cancel)
+                if !sameHost, scheme == "https", navigationAction.navigationType == .linkActivated,
+                   navigationAction.sourceFrame.isMainFrame, presentedViewController == nil,
+                   url.user == nil, url.password == nil,
+                   let host = url.host, !["popunder","clickunder","adredirect","vpn-offer"].contains(where:url.path.lowercased().contains) {
+                    let sheet = UIAlertController(title:"فتح رابط خارجي؟",message:host,preferredStyle:.alert)
+                    sheet.addAction(UIAlertAction(title:"فتح",style:.default) { [weak self] _ in self?.open(url) })
+                    sheet.addAction(UIAlertAction(title:"إلغاء",style:.cancel))
+                    present(sheet,animated:true)
+                }
+                return
             }
             // Block the common VPN-subscription popunders but keep normal cross-site
             // navigation, authentication and player redirects functioning.
@@ -2371,11 +2527,41 @@ private final class SORAAutomaticConnection {
     func markCurrentFailed() {
         if let active {
             failedActive[active] = Date()
+            UserDefaults.standard.set(playbackRoutes.filter { $0.value["endpoint"] != active.key },forKey:playbackKey)
             if !activeFailureRecorded, let scope = activeScope {
                 observe(active, scope: scope, success: false)
                 activeFailureRecorded = true
             }
         }
+    }
+    // A response to an audit is not evidence of playback. Reuse only a recent
+    // session that actually advanced a video on this host, never an arbitrary feed entry.
+    private let playbackKey = "sora.playbackRoutes.19"
+    private var playbackRoutes: [String:[String:String]] {
+        UserDefaults.standard.dictionary(forKey:playbackKey) as? [String:[String:String]] ?? [:]
+    }
+    var verifiedRoutes: Int {
+        let cutoff = Date().timeIntervalSince1970 - 86400
+        return Set(playbackRoutes.values.compactMap { row -> String? in
+            guard let key = row["endpoint"], let t = Double(row["at"] ?? ""), t > cutoff,
+                  let endpoint = Endpoint(key), !quarantined.contains(key), !authDenied.contains(endpoint.authority),
+                  failedActive[endpoint] == nil else { return nil }
+            return key
+        }).count
+    }
+    func reuseForPlayback(_ url: URL) -> Bool {
+        guard #available(iOS 17.0,*), NavigationPolicy19.publicPage(url), let host = url.host?.lowercased(),
+              let saved = playbackRoutes[host], let t = Double(saved["at"] ?? ""),
+              (0...1800).contains(Date().timeIntervalSince1970 - t),
+              let key = saved["endpoint"], let endpoint = Endpoint(key),
+              failedActive[endpoint] == nil, !authDenied.contains(endpoint.authority), !quarantined.contains(key) else { return false }
+        active = endpoint; activeScope = host + "|" + host + "|page"
+        lastPlaybackCredit = .distantPast
+        var route = proxyConfiguration(for:endpoint)
+        route.allowFailover = false
+        WKWebsiteDataStore.default().proxyConfigurations = [route]
+        status?("active","استعادة آخر اتصال نجح في تشغيل فيديو هنا")
+        return true
     }
     func markCurrentHealthy() {
         if let active {
@@ -2383,6 +2569,12 @@ private final class SORAAutomaticConnection {
             if let scope = activeScope, activeFailureRecorded || Date().timeIntervalSince(lastPlaybackCredit) >= 30 {
                 observe(active, scope: scope, success: true, playback: true)
                 lastPlaybackCredit = Date()
+                if let domain = scope.split(separator:"|").first {
+                    let now = Date().timeIntervalSince1970
+                    var rows = playbackRoutes.filter { now - (Double($0.value["at"] ?? "") ?? 0) < 86400 }
+                    rows[String(domain)] = ["endpoint":active.key, "at":String(now)]
+                    UserDefaults.standard.set(rows,forKey:playbackKey)
+                }
             }
             activeFailureRecorded = false
         }
@@ -2529,7 +2721,7 @@ private final class SORAAutomaticConnection {
         let body = String(decoding: data.prefix(16000), as: UTF8.self).lowercased()
         let indicators = ["an error occurred in the server components render", "502 bad gateway", "503 service unavailable", "cf-chl-", "just a moment...", "not available in your country",
                           "not available in your region", "geo-blocked", "geoblocked",
-                          "region restricted", "access denied"]
+                          "region restricted", "access denied", "الخدمة غير متاحة", "تعذر الاتصال بالخادم", "حدث خطأ في الخادم"]
         guard !indicators.contains(where: body.contains) else { return false }
         if !media {
             let clean = body.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2541,6 +2733,7 @@ private final class SORAAutomaticConnection {
             return true
         }
         let type = mime.lowercased()
+        if body.contains("<!doctype html") || body.contains("<body") || body.contains("<script") { return false }
         if type.contains("text/html") || body.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<html") { return false }
         return type.hasPrefix("video/") || type.hasPrefix("audio/") || type.contains("mpegurl") ||
             type.contains("dash+xml") || type.contains("octet-stream") || body.contains("#extm3u") || body.contains("<mpd")

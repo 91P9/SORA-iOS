@@ -9,7 +9,7 @@ function reportPopup(url){try{const u=new URL(url,location.href);if(/^https?:$/.
 window.open=function(url,...args){if(url&&(adHost(url)||suspicious(url))){reportPopup(url);return null}return originalOpen.call(this,url,...args)};
 document.addEventListener('click',e=>{const link=e.target?.closest?.('a[href]');if(link&&(adHost(link.href)||suspicious(link.href))){reportPopup(link.href);e.preventDefault();e.stopImmediatePropagation()}},true);
 // Hide only recognizable ad slots, without touching generic modal dialogs or players.
-const selectors='ins.adsbygoogle,[data-ad-client^="ca-pub-"][data-ad-slot],iframe[src*="googlesyndication.com/pagead/"],iframe[src*="ads.pubmatic.com/"],[id^="google_ads_iframe"],[id^="div-gpt-ad"],iframe[src*="doubleclick.net"],iframe[src*="adsterra.com"]';
+const selectors='ins.adsbygoogle,[data-ad-client^="ca-pub-"][data-ad-slot],iframe[src*="googlesyndication.com/pagead/"],iframe[src*="ads.pubmatic.com/"],[id^="google_ads_iframe"],[id^="div-gpt-ad"],iframe[src*="doubleclick.net"],iframe[src*="adsterra.com"],[data-ad-format][data-ad-slot],iframe[src*="/adserver/adframe"],ins[data-ad-client^="ca-pub-"],iframe[src*="/popunder-redirect/"]';
 function style(){const target=document.head||document.documentElement;if(!target||document.getElementById('sora-early-shield'))return;const node=document.createElement('style');node.id='sora-early-shield';node.textContent=selectors+'{display:none!important;visibility:hidden!important}';target.append(node)}
 style();if(!document.getElementById('sora-early-shield'))document.addEventListener('DOMContentLoaded',style,{once:true});
 })();

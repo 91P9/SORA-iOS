@@ -1,8 +1,8 @@
-name: Build SORA 18.0 IPA
+name: Build SORA 19.0 IPA
 on:
   workflow_dispatch:
   push:
-    branches: [codex/sora-18.0]
+    branches: [codex/sora-19.0]
 permissions:
   contents: read
 jobs:
@@ -23,16 +23,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/SORA-Payload/Payload"
           cp -R "$RUNNER_TEMP/SORA-DerivedData/Build/Products/Release-iphoneos/SORAPlayer.app" "$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app"
           plist="$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 18.0' "$plist"
-          /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 1801' "$plist"
-          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = '18.0'
-          test "$(plutil -extract CFBundleVersion raw "$plist")" = '1801'
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 19.0' "$plist"
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 1901' "$plist"
+          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = '19.0'
+          test "$(plutil -extract CFBundleVersion raw "$plist")" = '1901'
           cd "$RUNNER_TEMP/SORA-Payload"
-          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-18.0-unsigned.ipa" Payload
+          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-19.0-unsigned.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: SORA-18.0-unsigned-IPA
-          path: SORA-18.0-unsigned.ipa
+          name: SORA-19.0-unsigned-IPA
+          path: SORA-19.0-unsigned.ipa
           if-no-files-found: error
 
       - name: Launch the simulator build

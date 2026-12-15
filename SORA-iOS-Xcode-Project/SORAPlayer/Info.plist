@@ -65,6 +65,7 @@
 	<string>Dark</string>
 	<key>NSCameraUsageDescription</key>
 	<string>يستخدم سورا الكاميرا عندما تطلبها داخل موقع وتوافق على استخدامها.</string>
+<key>CADisableMinimumFrameDurationOnPhone</key><true/>
 <key>UIBackgroundModes</key><array><string>processing</string></array>
 <key>BGTaskSchedulerPermittedIdentifiers</key>
 <array><string>$(PRODUCT_BUNDLE_IDENTIFIER).scan</string></array>
