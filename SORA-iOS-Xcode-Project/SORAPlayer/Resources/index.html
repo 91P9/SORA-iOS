@@ -61,7 +61,7 @@ function nearSiteViewport113(node){
 function pumpSitePreviews113(){
  if(['17.1','17.1.1'].includes(window.__soraAppVersion)&&matchMedia('(orientation:landscape)').matches)return;
  const bridge=window.webkit?.messageHandlers?.soraPreview;
- if(!bridge||!soraPreviewsEnabled()||document.hidden)return;
+ if(!bridge||!soraPreviewsEnabled()||document.hidden||document.documentElement.classList.contains('power19'))return;
  for(const url of soraPreviewQueue){
   if(soraPreviewPending.size>=2)break;
   soraPreviewQueue.delete(url);

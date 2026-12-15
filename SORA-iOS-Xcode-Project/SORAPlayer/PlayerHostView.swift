@@ -742,6 +742,34 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         installNativeShield()
         publishShield("تم الحفظ، جارٍ تحديث قواعد الحظر")
     }
+    private var systemPower19: Bool {
+        let info = ProcessInfo.processInfo
+        return info.isLowPowerModeEnabled || info.thermalState == .serious || info.thermalState == .critical
+    }
+
+    // A document-start script also covers video frames created after the page loads.
+    private func installPreferences19(on controller: WKUserContentController) {
+        let prefix = "/*SORA19 preferences*/"
+        let low = systemPower19 || UserDefaults.standard.bool(forKey: "sora.lowPower.19")
+        let preset = UserDefaults.standard.string(forKey: "sora.studio.layout.v86") ?? "{}"
+        guard let data = try? JSONSerialization.data(withJSONObject: ["preset":preset]),
+              let json = String(data: data, encoding: .utf8) else { return }
+        let source = prefix + "window.__soraLowPower19 = \(low); window.__soraStudioNative = " + json + ";"
+        let scripts = controller.userScripts
+        if scripts.contains(where: { $0.source == source }) { return }
+        controller.removeAllUserScripts()
+        controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        for old in scripts where !old.source.hasPrefix(prefix) { controller.addUserScript(old) }
+    }
+
+    @objc private func refreshPreferences19() {
+        guard let browser else { return }
+        installPreferences19(on: browser.configuration.userContentController)
+        let low = systemPower19 || UserDefaults.standard.bool(forKey: "sora.lowPower.19")
+        browser.evaluateJavaScript("window.__soraLowPower19 = \(low)")
+        home?.evaluateJavaScript("window.__soraSystemPower19 = \(systemPower19); window.soraPowerChanged19?.()")
+    }
+
     private func makeWeb(homePage: Bool) -> WKWebView {
         let c = WKWebViewConfiguration()
         c.websiteDataStore = .default()
@@ -780,10 +808,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         if !homePage {
             c.userContentController.addUserScript(WKUserScript(source: "window.__soraNativeDock98 = true; window.__soraAssist18 = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
-        if !homePage, let preset = UserDefaults.standard.string(forKey: "sora.studio.layout.v86"),
-           let serialized = try? JSONSerialization.data(withJSONObject: ["preset": preset]),
-           let js = String(data: serialized, encoding: .utf8) {
-            c.userContentController.addUserScript(WKUserScript(source: "window.__soraStudioNative = " + js + ";", injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        if !homePage { installPreferences19(on: c.userContentController) }
+        else {
+            c.userContentController.addUserScript(WKUserScript(source: "window.__soraSystemPower19 = \(systemPower19);", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         if !homePage, let u = Bundle.main.url(forResource: "shieldEarly", withExtension: "js"), let s = try? String(contentsOf: u, encoding: .utf8) {
             c.userContentController.addUserScript(WKUserScript(source: s, injectionTime: .atDocumentStart, forMainFrameOnly: false))
@@ -817,6 +844,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         installNativeShield()
         refreshNetworkSourcesIfNeeded()
         NotificationCenter.default.addObserver(self, selector: #selector(refreshNetworkSourcesIfNeeded), name: UIApplication.didBecomeActiveNotification, object: nil)
+        for name in [Notification.Name.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(refreshPreferences19), name: name, object: nil)
+        }
         proxyFeedRefreshTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
             self?.refreshNetworkSourcesIfNeeded()
         }
@@ -1041,7 +1071,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         guard browser != nil else { return }
         let bottom: CGFloat = enabled ? 78 : 0
         browser.scrollView.contentInset.bottom = bottom
-        browser.scrollView.scrollIndicatorInsets.bottom = bottom
+        browser.scrollView.verticalScrollIndicatorInsets.bottom = bottom
     }
     @objc private func refreshNetworkSourcesIfNeeded() {
         automaticConnection.refreshFeedsIfNeeded()
@@ -1990,15 +2020,20 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             applyChromeGlass99(level, tint: tint)
             return
         }
-        if message.name == "soraPreferences", message.webView === home,
+        if message.name == "soraPreferences", message.webView === home, message.frameInfo.isMainFrame,
            let preset = message.body as? String, preset.utf8.count < 12000 {
             UserDefaults.standard.set(preset, forKey: "sora.studio.layout.v86")
+            installPreferences19(on: browser.configuration.userContentController)
             // Apply immediately to the active player without reloading the video.
             browser.callAsyncJavaScript("window.soraStudioUpdate?.(preset)", arguments: ["preset": preset], in: nil, in: .page, completionHandler: nil)
             return
         }
         if message.name == "soraZoom", message.webView === home, message.frameInfo.isMainFrame,
            let payload = message.body as? [String: Any], let allowed = payload["allowed"] as? Bool {
+            if let low = payload["lowPower"] as? Bool, low != UserDefaults.standard.bool(forKey: "sora.lowPower.19") {
+                UserDefaults.standard.set(low, forKey: "sora.lowPower.19")
+                refreshPreferences19()
+            }
             zoomAllowed = allowed
             if let size = payload["size"] as? Double { webDensity = CGFloat(size) }
             applyPageSize(browser.url)
@@ -2073,6 +2108,15 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        #if targetEnvironment(simulator)
+        if webView === home && ProcessInfo.processInfo.arguments.contains("--sora-smoke") {
+            home.evaluateJavaScript("!!(document.querySelector('#anime .site') && document.body.dataset.look && window.soraPlayerUI112?.arrange)") { result, error in
+                guard error == nil, result as? Bool == true,
+                      let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
+                try? Data("ready".utf8).write(to: dir.appendingPathComponent("sora-smoke"), options: .atomic)
+            }
+        }
+        #endif
         finishRefresh(navigation)
         guard webView === browser, !browser.isHidden else { return }
         temporaryCompatibility = false
@@ -2142,7 +2186,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         } else { titleLabel.text = "تعذّر الفتح · اضغط تحديث" }
     }
     func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
-                 completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+                 completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         guard SORAProxyAuthGuard.requiresPassword(challenge) else {
             completionHandler(.performDefaultHandling, nil)
             return
@@ -3064,12 +3108,12 @@ private class SORAProxyAuthGuard: NSObject, URLSessionTaskDelegate, @unchecked S
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
-                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+                    completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         respond(to: challenge, completionHandler: completionHandler)
     }
 
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
-                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+                    completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         respond(to: challenge, completionHandler: completionHandler)
     }
 
@@ -3184,7 +3228,7 @@ final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
         decisionHandler(.allow)
     }
     func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
-                 completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+                 completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         completionHandler(SORAProxyAuthGuard.requiresPassword(challenge) ? .cancelAuthenticationChallenge : .performDefaultHandling, nil)
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

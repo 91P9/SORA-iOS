@@ -174,3 +174,27 @@ test('saved watch history renders phone and desktop together, then updates, hide
  episodes.forEach(e=>e.hidden14=false);c.renderResume();
  assert.equal(desktop.querySelectorAll('.play17').length,2);assert.ok(!phone.hidden&&!desktop.hidden);
 });
+
+test('shared positioning resolves collisions in four modes without changing saved coordinates',()=>{
+ for(const [mode,items] of Object.entries(ui.defaultLayout().modes)){
+  const [w,h]=mode.endsWith('Landscape')?[850,390]:[380,mode==='fullPortrait'?840:210];
+  const back=items.find(e=>e.id==='back'); back.x=50;back.y=43;
+  const initial=JSON.stringify(items);
+  const boxes=Object.values(ui.arrange(items,w,h,mode)).map(b=>['left','top','width','height'].map(k=>parseFloat(b[k])));
+  assert.equal(JSON.stringify(items),initial);
+  for(const [i,[x,y,bw,bh]] of boxes.entries()){
+   assert.ok(x>=bw/2 && y>=bh/2 && w>=x+bw/2 && h>=y+bh/2,mode);
+   for(const [cx,cy,cw,ch] of boxes.slice(i+1))assert.ok(Math.abs(cx-x)>=(cw+bw)/2 || Math.abs(cy-y)>=(ch+bh)/2,mode);
+  }
+ }
+});
+test('landscape track has no 199 to 200 cliff and caption settings are constrained',()=>{
+ const draft=ui.defaultLayout();
+ const list=draft.modes.fullLandscape,bar=list.find(e=>e.id==='seek');
+ for(const w of [199,200,221,250]){
+  bar.w=w;assert.equal(parseFloat(ui.geometry(bar,874,402,'fullLandscape',list).width),874*.90);
+ }
+ draft.ink19='#ffea87';draft.shade19='transparent';
+ assert.equal(ui.normalizeLayout(draft).ink19,'#ffea87');assert.equal(ui.normalizeLayout(draft).shade19,'transparent');
+ draft.ink19='url(bad)';assert.equal(ui.normalizeLayout(draft).ink19,'#ffffff');
+});
