@@ -1,6 +1,15 @@
 name: Build SORA 19.0 IPA
 on:
   workflow_dispatch:
+    inputs:
+      mac:
+        description: "Mac runner for Xcode 26.3"
+        type: choice
+        required: true
+        default: macos-15
+        options:
+          - macos-15
+          - macos-15-intel
   push:
     branches: [codex/sora-19.0]
     paths-ignore: ["**/*.md"]
@@ -8,11 +17,11 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac || 'macos-15-intel' }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Verify toolchain
         run: xcodebuild -version
       - name: Prepare source
@@ -34,7 +43,7 @@ jobs:
           test "$(plutil -extract CFBundleVersion raw "$plist")" = '1901'
           cd "$RUNNER_TEMP/SORA-Payload"
           /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-19.0-unsigned.ipa" Payload
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SORA-19.0-unsigned-IPA
           path: SORA-19.0-unsigned.ipa
@@ -74,14 +83,14 @@ jobs:
           done
           echo "Simulator did not confirm a live catalog"
           exit 1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SORA-simulator
           path: ${{ runner.temp }}/simulator.png
   shell-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check offline behavior
         run: node Tests/offline18.cjs
       - name: Exercise the bundled shell with local fixtures
@@ -93,7 +102,7 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
           node flows19.cjs
           node shell.cjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: SORA-shell-check
