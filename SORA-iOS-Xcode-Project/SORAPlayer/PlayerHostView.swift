@@ -1831,8 +1831,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private func forwardEpisode(_ payload: [String: String]) {
         guard let urlString = payload["url"], let url = URL(string: urlString),
               ["http", "https"].contains(url.scheme ?? ""),
-              let currentHost = browser.url?.host?.lowercased(),
-              url.host?.lowercased() == currentHost else { return }
+              url.absoluteString == browser.url?.absoluteString,
+              url.user == nil, url.password == nil, payload.count <= 8,
+              payload.values.allSatisfy({ $0.utf8.count < 10000 }) else { return }
         // Pass only primitives into the file-backed home page; never execute site text as code.
         home.callAsyncJavaScript("window.soraRecordEpisode?.(entry)", arguments: ["entry": payload], in: nil, in: .page, completionHandler: nil)
         guard let imageString = payload["image"], let imageURL = URL(string: imageString),
@@ -2051,7 +2052,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                                          arguments: ["url":url, "image":frame], in: nil, in: .page, completionHandler: nil)
             } else if let url = payload["url"], url == browser.url?.absoluteString,
                let position = Double(payload["position"] ?? ""), position.isFinite, position >= 0,
-               let duration = Double(payload["duration"] ?? ""), duration.isFinite, duration > 0 {
+               let duration = Double(payload["duration"] ?? ""), duration.isFinite,
+               duration > 0 || (duration == 0 && position >= 12 && position <= 86400) {
                 home.callAsyncJavaScript("window.soraRecordProgress?.(url,position,duration)",
                                          arguments: ["url":url, "position":position, "duration":duration],
                                          in: nil, in: .page, completionHandler: nil)

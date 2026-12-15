@@ -7,6 +7,7 @@ const path=require('node:path');
  const p=await browser.newPage({viewport:{width:402,height:874},hasTouch:true,isMobile:true});
  const errors=[];
  p.on('pageerror',e=>{errors.push(e.message);console.error(e.stack)});
+ p.on('console',msg=>{if(msg.type()==='error'&&msg.text().startsWith('SORA ')){errors.push(msg.text());console.error(msg.text())}});
  p.setDefaultTimeout(4500);
  await p.route('https://**',r=>r.abort());
  await p.addInitScript(()=>{
@@ -21,6 +22,8 @@ const path=require('node:path');
   await p.evaluate(()=>{
    if(!save(key,sites=Array.from({length:14},(_,i)=>({name:'قناتي '+(i+1),url:'https://site'+i+'.test/'}))))throw Error("seed");
    render();
+   const catalog=JSON.parse(window.soraPickerSnapshot19());
+   if(!catalog.some(g=>g.items.length===14&&g.items[0][1]==='https://site0.test/'))throw Error('native site list unavailable');
   });
   await p.evaluate(()=>window.layout19(2));await shot('19-glass');
   await p.setViewportSize({width:874,height:402});

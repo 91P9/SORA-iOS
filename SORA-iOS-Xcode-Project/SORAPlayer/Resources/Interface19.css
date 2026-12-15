@@ -172,3 +172,9 @@ body.workspace17 #allView .lane19:has([data-sora-folded=true]){padding-bottom:1p
 .sora-studio-picture.guide-x::after{left:var(--axis-x);width:1px;top:0;bottom:0}
 .sora-studio-picture.guide-y::before{top:var(--axis-y);height:1px;left:0;right:0}
 html.power19 :is(.sora-resume,.site,.sora-watch-tile,.hero19,.sora-tabs,.sora-settings-card),html.power19 .hero19 *{transition-duration:.01ms!important;animation:none!important}
+body #sora86SettingsBody .sora-studio-stage {display:block;aspect-ratio:auto;width:100%;min-height:0}
+body #sora86SettingsBody #sora86StudioPreview.sora-studio-picture {position:absolute;left:50%;top:50%;transform-origin:center;min-height:0;max-height:none;aspect-ratio:auto}
+body .sora-studio-stage.is-editing #sora86StudioPreview .sora-studio-item{touch-action:none!important}
+body .sora-studio-stage.is-editing .sora-studio-handle{width:24px;height:24px}
+#historyGrid .page19{grid-column:1/-1;min-height:44px;border:1px solid #ffffff21;border-radius:14px;color:var(--sora-tint);background:#ffffff08}
+#soraResume progress[hidden],#deskResume17 progress[hidden]{display:none!important}

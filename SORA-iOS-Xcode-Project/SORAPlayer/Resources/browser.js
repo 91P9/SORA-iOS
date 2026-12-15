@@ -202,6 +202,7 @@ window.soraPlayerUI112 = (() => {
  // the closest free touch area using the same rectangles in Studio and WebKit.
  function arrange(items,w,h,mode){
   const out={},used=[],priority=['play','back','forward','seek','more','expand','mute','airplay','pip','elapsed','remaining'];
+  if(mode.startsWith('full'))used.push({x:30,y:28,w:46,h:42});
   for(const id of priority){
    const item=items.find(it=>it.id===id);
    if(!item||(id==='pip'&&!mode.startsWith('full')))continue;
@@ -1210,6 +1211,15 @@ function duration14(video){
  return Date.now()-prev.time>=3500?end:0;
 }
 const range14=new WeakMap();
+// Some file players withhold the total duration until metadata is loaded.
+// Keep elapsed time only for a seekable episode, never invent a duration.
+function untimedEpisode19(video) {
+ if(video.srcObject||video.duration===Infinity||video.currentTime<12||video.readyState<2||!video.seekable?.length)return false;
+ const first=video.seekable.start(0),end=video.seekable.end(video.seekable.length-1);
+ if(first>.1||end<video.currentTime||!Number.isFinite(end))return false;
+ if(/(?:^|[\/._-])live(?:[\/._-]|$)|بث مباشر/i.test(location.pathname+' '+document.title))return false;
+ return /(?:episode[\/.-]?\d*|[\/]watch[\/]|الحلقة|حلقة|s\d+e\d+)/i.test(location.pathname+' '+document.title);
+}
 function episodeVideo() {
  if(performance.now()-lastWalk131>5000){
   lastWalk131=performance.now();shadowVideos131=[];
@@ -1222,7 +1232,7 @@ function episodeVideo() {
  }
  return [...document.querySelectorAll('video'),...shadowVideos131].filter(video =>
   video.isConnected &&
-  duration14(video) >= 48 &&
+  (duration14(video)>=48||(!duration14(video)&&untimedEpisode19(video))) &&
   (video.getBoundingClientRect().width >= 120 || video.webkitDisplayingFullscreen || (!video.paused && video.videoWidth>=320 && video.currentTime>=2)) &&
   !video.closest('[data-ad],.video-ad,.ad-container,#ad-player')
  ).sort((a,b) => Number(a.paused)-Number(b.paused) ||
@@ -1237,7 +1247,7 @@ function relay131(data){
 function resumeChild131(){
  if(!pendingResume||!recentChild131||pendingResume.expires<Date.now())return;
  const {source,origin,duration}=recentChild131;
- if(duration-pendingResume.position<8)return;
+ if(duration>0&&duration-pendingResume.position<8)return;
  source.postMessage({soraRestore131:pendingResume.position},origin);
  pendingResume=null;
 }
@@ -1253,7 +1263,10 @@ addEventListener('message',event=>{
  const bounds=frame.getBoundingClientRect();
  if(bounds.width<120||bounds.height<65||getComputedStyle(frame).visibility==='hidden')return;
  const {position,duration,playing}=data;
- if(!Number.isFinite(duration)||duration<48||!Number.isFinite(position)||position<0||position>duration+1)return;
+ if(!Number.isFinite(duration)||!Number.isFinite(position)||position<0)return;
+ if(!duration){
+  if(position<12||position>86400||!/(?:episode|watch|الحلقة|حلقة|s\d+e\d+)/i.test(location.pathname+' '+document.title))return;
+ }else if(duration<48||position>duration+1)return;
  if(!eligible131())return;
  const now=Date.now();
  if(now-(childFrames131.get(frame)||0)<200&&!data.final)return;
@@ -1313,7 +1326,7 @@ function restorePosition() {
  if (!pendingResume || Date.now()>pendingResume.expires) { pendingResume=null; return }
  const video=episodeVideo();
  if(recentChild131&&(!video||video.paused)){resumeChild131();return}
- if(!video||!video.seekable.length||duration14(video)-pendingResume.position<8)return;
+ if(!video||!video.seekable.length||(duration14(video)>0&&duration14(video)-pendingResume.position<8))return;
  const position=pendingResume.position===0?video.seekable.start(0):pendingResume.position;
  if(position<video.seekable.start(0)||position>video.seekable.end(video.seekable.length-1))return;
  try { video.currentTime=position; pendingResume=null } catch {}

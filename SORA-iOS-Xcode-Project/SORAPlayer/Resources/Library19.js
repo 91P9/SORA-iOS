@@ -6,7 +6,9 @@ window.library19 = function ({key,entries,refresh,valid,open,thumb,title,remove}
  const data=read(storage,{});
  const list=name=>Array.isArray(data?.[name])?data[name].filter(i=>valid(i?.url)):[];
  const groups={later:list('later'),done:list('done')};
- const has=(name,a)=>groups[name].some(x=>key(x.url)===key(a.url));
+ const identifiers=xs=>new Set(xs.map(x=>key(x.url)));
+ const keys={later:identifiers(groups.later),done:identifiers(groups.done)};
+ const has=(name,a)=>keys[name].has(key(a.url));
  const current=a=>entries().find(e=>key(e.url)===key(a.url))||a;
  const snapshot=a=>({url:a.url,host:new URL(a.url).hostname,title:title(a.title,a.url),
    image:a.image?.startsWith('https:')?a.image:a.remoteImage||'',coverType:a.coverType,date:Date.now()});
@@ -16,7 +18,7 @@ window.library19 = function ({key,entries,refresh,valid,open,thumb,title,remove}
   const next=old.filter(x=>key(x.url)!==key(a.url));
   if(add)next.unshift(snapshot(current(a)));
   if(!save(storage,{...groups,[name]:next}))return false;
-  groups[name]=next;refresh();return true;
+  groups[name]=next;keys[name]=identifiers(next);refresh();return true;
  }
  window.soraSaveLater19=item=>toggle('later',item,true);
  function menu(anchor,a,more=[]){

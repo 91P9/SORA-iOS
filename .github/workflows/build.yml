@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [codex/sora-19.0]
+    paths-ignore: ["**/*.md"]
 permissions:
   contents: read
 jobs:

@@ -1,6 +1,6 @@
 'use strict';
 // One local index for the library and search. No query is sent until submit.
-window.mountDiscovery14=function({el,txt,safeURL,episodeTitle121,makeEpisodeThumb,resumeEpisode,libraryItems,collections,applyPageZoom}){
+window.mountDiscovery14=function({el,txt,safeURL,episodeTitle121,makeEpisodeThumb,resumeEpisode,libraryItems,collections,renderEpisodes,applyPageZoom}){
  const rail=txt('nav','','rail14');
  rail.setAttribute('aria-label','أقسام المواقع');
  const tools=document.querySelector('.catalog-tools12');
@@ -90,7 +90,7 @@ window.mountDiscovery14=function({el,txt,safeURL,episodeTitle121,makeEpisodeThum
  for(const [value,label] of [['all','الكل'],['watching','قيد المشاهدة'],['later','المشاهدة لاحقًا'],['done','المكتملة']]){
   const button=txt('button',label);button.type='button';
   button.setAttribute('aria-pressed',String(mode===value));
-  button.onclick=()=>{mode=value;for(const b of picker.children)b.setAttribute('aria-pressed',String(b===button));filterLibrary()};
+  button.onclick=()=>{mode=value;if(mode==='watching'||mode==='all'){history.dataset.view=mode;renderEpisodes()}for(const b of picker.children)b.setAttribute('aria-pressed',String(b===button));filterLibrary()};
   picker.append(button);
  }
  history.before(picker,none);

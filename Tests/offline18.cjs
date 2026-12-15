@@ -24,7 +24,7 @@ for(const mode of ['inlineLandscape','fullLandscape']){
 }
 function history(){
  return run(shell.slice(shell.indexOf('function safeURL'),shell.indexOf('window.soraMediaURL121'))+
-  shell.slice(shell.indexOf('function episodeKey15'),shell.indexOf('function makeEpisodeThumb')),
+  shell.slice(shell.indexOf('const identity19='),shell.indexOf('function makeEpisodeThumb')),
   {episodes:[],favoriteEpisodes:[],meta94:{},lastPlaying12:'',resumeSelected:'',episodeTitle121:t=>t||'حلقة محفوظة',saveEpisodes(){},renderEpisodes(){},renderFavoriteEpisodes(){},renderResume(){}});
 }
 test('same episode tracking variants merge, distinct query or hash remains separate',()=>{
@@ -197,4 +197,16 @@ test('landscape track has no 199 to 200 cliff and caption settings are constrain
  draft.ink19='#ffea87';draft.shade19='transparent';
  assert.equal(ui.normalizeLayout(draft).ink19,'#ffea87');assert.equal(ui.normalizeLayout(draft).shade19,'transparent');
  draft.ink19='url(bad)';assert.equal(ui.normalizeLayout(draft).ink19,'#ffffff');
+});
+test('elapsed-only episodes retain real progress and exclude live streams',()=>{
+ const c=history(),url='https://show.test/episode/9';
+ c.soraRecordProgress(url,25,0);
+ assert.equal(c.episodes[0].position,25);assert.equal(c.episodes[0].duration,0);
+ c.episodes[0].hidden14=true;c.soraRecordProgress(url+'?utm_source=test',54,360);
+ assert.equal(c.episodes.length,1);assert.equal(c.episodes[0].hidden14,true);
+ c.soraRecordProgress(url,68,0);assert.equal(c.episodes[0].duration,360);
+ const x=run(browser.slice(browser.indexOf('function untimedEpisode19'),browser.indexOf('function episodeVideo()')),{location:new URL(url),document:{title:'Episode 9'}});
+ const v={duration:NaN,currentTime:23,readyState:3,seekable:{length:1,start:()=>0,end:()=>28}};
+ assert.ok(x.untimedEpisode19(v));assert.equal(x.untimedEpisode19({...v,duration:Infinity}),false);
+ x.location=new URL('https://show.test/live/channel');assert.equal(x.untimedEpisode19(v),false);
 });
