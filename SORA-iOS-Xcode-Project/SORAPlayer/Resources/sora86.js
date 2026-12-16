@@ -709,19 +709,26 @@ function renderSettingsRoot() {
  finder.setAttribute('aria-label',finder.placeholder);
  finder.className='filter12';box.append(finder);
  const quick=txt('div','','quick20');
+ const notice=txt('div','','notice20');notice.hidden=true;notice.setAttribute('role','status');
+ function feedback20(text){notice.textContent=text;notice.hidden=false}
+ function save20(key,value){
+  try{localStorage.setItem(key,value);notice.hidden=true;return true}
+  catch{feedback20('تعذّر حفظ التغيير. تأكد من مساحة التخزين.');return false}
+ }
  for(const [name,label] of [['desktopPages20','نسخة الكمبيوتر للمواقع'],['autoNext20','تشغيل الحلقة التالية تلقائيًا'],['thin20','شريط جانبي نحيف']]){
   const row=txt('label',label),toggle=document.createElement('input');toggle.type='checkbox';
   toggle.checked=localStorage.getItem('sora.'+name)==='1';
-  toggle.onchange=()=>{localStorage.setItem('sora.'+name,toggle.checked?'1':'0');
+  toggle.onchange=()=>{if(!save20('sora.'+name,toggle.checked?'1':'0')){toggle.checked=!toggle.checked;return}
    if(name==='thin20')document.documentElement.classList.toggle('thin20',toggle.checked);
-   applyPageZoom();if(name==='desktopPages20')message('يُطبّق عند فتح الموقع من جديد')};
+   if(name!=='thin20')applyPageZoom();if(name==='desktopPages20')feedback20('يُطبّق عند فتح الموقع من جديد')};
   row.append(toggle);quick.append(row)
  }
  const sizeRow=txt('label','تكبير المواقع'),size=document.createElement('select');
  for(const n of [45,55,65,75,85,90,100,110,125,140,160,180])size.add(new Option(n+'٪',n));
  size.value=localStorage.getItem('sora.pageScale20')||'100';
- size.onchange=()=>{localStorage.setItem('sora.pageScale20',size.value);applyPageZoom()};
- sizeRow.append(size);quick.append(sizeRow);box.append(quick);
+ let savedSize20=size.value;
+ size.onchange=()=>{if(!save20('sora.pageScale20',size.value)){size.value=savedSize20;return}savedSize20=size.value;applyPageZoom()};
+ sizeRow.append(size);quick.append(sizeRow,notice);box.append(quick);
  
  const groups = [
   ['المظهر', [['المظهر والخلفية', 'الثيمات والخلفية وشفافية الزجاج', 'themes'], ['أوضاع العرض', 'حجم الواجهة الخط القوائم الأيقونات المسافات البطاقات', 'layout']]],
@@ -1648,9 +1655,11 @@ function studioResizeSignal(element){
 }
 function applyPageZoom() {
  const allowed=localStorage.getItem('sora.zoom.v111')!=='0';
- document.querySelector('meta[name="viewport"]').content=allowed?
+ const viewport=document.querySelector('meta[name="viewport"]');
+ const content20=allowed?
   'width=device-width, initial-scale=1, viewport-fit=cover':
   'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
+ if(viewport&&viewport.content!==content20)viewport.content=content20;
  window.webkit?.messageHandlers?.soraZoom?.postMessage({allowed,lowPower:power19(),size:Number(localStorage.getItem('sora.pageScale20')||100)/100,desktop:localStorage.getItem('sora.desktopPages20')==='1',autoNext:localStorage.getItem('sora.autoNext20')==='1'});
 }
 function mountPull15(){

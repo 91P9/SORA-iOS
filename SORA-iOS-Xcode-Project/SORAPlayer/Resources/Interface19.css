@@ -215,3 +215,12 @@ body :is(#sora86FavWorksGrid,#historyGrid) .sora-recent-card{flex:0 0 clamp(166p
  .thin20 #deskNav17 :is(strong,small,.sections17){display:none!important}
  :root[data-density="300"] body.workspace17 #allView .desk15 .lanes19{grid-template-columns:repeat(3,minmax(0,1fr))!important}
 }
+
+#sora86SettingsBody .quick20{border:1px solid #96a6c525;background:linear-gradient(135deg,#849fd51a,#96a6c509)}
+.quick20 .notice20{font:500 13px/1.6 system-ui;padding:4px 0 9px;color:inherit;opacity:.85}
+.quick20 label:has(input:checked){font-weight:600}
+.quick20 input:focus-visible,.quick20 select:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){.quick20 input,.quick20 input:before{transition:none}}
+
+.site-visual>.badge20{position:absolute;z-index:3;bottom:6px;right:6px;display:grid;place-items:center;width:24px;height:24px;color:white;border:1px solid #ffffff66;border-radius:8px;font:15px system-ui;pointer-events:none}
+.site-visual--fallback>.badge20{display:none}

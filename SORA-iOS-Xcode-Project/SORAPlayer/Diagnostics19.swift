@@ -198,7 +198,7 @@ final class DiagnosticLog19: ObservableObject {
     // report. No install identifier, original date, real hostname or digest.
     static func report(_ rows: [Incident19]) -> String {
         let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "20.0"
-        let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "2001"
+        let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "2002"
         var lines = ["SORA " + version + " (" + build + ")", "دراسة الأخطاء · آخر سبعة أيام",
                      "عدد الحالات " + String(rows.count), insight(rows), ""]
         for item in groups(rows) {

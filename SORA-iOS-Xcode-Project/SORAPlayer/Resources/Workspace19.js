@@ -5,9 +5,11 @@ window.soraPickerSnapshot19=()=>{
  const buckets=getBuckets();
  let budget=720000;
  function row(entry){
-  const art=[meta94[entry.url]?.icon,soraPreviewMemory.get(entry.url)].find(a=>a&&a.length<Math.min(56000,budget)&&/^data:image\/(png|jpeg|webp);base64,/.test(a));
+  const cached=typeof marks20==='undefined'?null:marks20.get(entry.url);
+  const art=[cached,meta94[entry.url]?.icon,soraPreviewMemory.get(entry.url)].find(a=>a&&a.length<Math.min(56000,budget)&&/^data:image\/(png|jpeg|webp);base64,/.test(a));
   if(art)budget-=art.length;
-  return [entry.name,entry.url,'',art?art.split(',')[1]:''];
+  const [tone,symbol]=typeof mark20==='function'?mark20(entry.url):[215,'◈'];
+  return [entry.name,entry.url,String(tone),art?art.split(',')[1]:'',symbol,art&&art===cached?'photo':'icon'];
  }
  const fav=buckets.flatMap(g=>g.items).filter(e=>favoriteUrls.includes(e.url));
  return JSON.stringify([{label:'المفضلة',items:fav.map(row)},...buckets.map(b=>({label:b.label,items:b.items.map(row)}))].filter(g=>g.items.length));

@@ -47,15 +47,15 @@ jobs:
           cp -R "$RUNNER_TEMP/SORA-DerivedData/Build/Products/Release-iphoneos/SORAPlayer.app" "$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app"
           plist="$RUNNER_TEMP/SORA-Payload/Payload/SORAPlayer.app/Info.plist"
           /usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 20.0' "$plist"
-          /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 2001' "$plist"
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 2002' "$plist"
           test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = '20.0'
-          test "$(plutil -extract CFBundleVersion raw "$plist")" = '2001'
+          test "$(plutil -extract CFBundleVersion raw "$plist")" = '2002'
           cd "$RUNNER_TEMP/SORA-Payload"
-          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-20.0-2001-unsigned.ipa" Payload
+          /usr/bin/zip -qr "$GITHUB_WORKSPACE/SORA-20.0-2002-unsigned.ipa" Payload
       - uses: actions/upload-artifact@v7
         with:
-          name: SORA-20.0-2001-unsigned-IPA
-          path: SORA-20.0-2001-unsigned.ipa
+          name: SORA-20.0-2002-unsigned-IPA
+          path: SORA-20.0-2002-unsigned.ipa
           if-no-files-found: error
 
       - name: Launch the simulator build

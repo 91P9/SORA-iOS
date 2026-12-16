@@ -30,6 +30,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private let dockSelection = UIView()
     private var dockIndex: Int?
     private var resumeRequest: (url: URL, position: Double)?
+    private var powerObservers20: [NSObjectProtocol] = []
+    private var lastBrowserExit20: TimeInterval?
+    private var lastHomeExit20: TimeInterval?
     private var zoomAllowed = true
     private var webDensity: CGFloat = 1
     private var recentPages: [URL: (url: URL, offset: CGPoint, at: Date)] = [:]
@@ -50,13 +53,16 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
         recentPages.removeAll()
-        if browser.isHidden { browser.loadHTMLString("", baseURL: nil); siteRoot = nil }
+        previews?.cancelPending20()
+        if let browser, browser.isHidden { browser.loadHTMLString("", baseURL: nil); siteRoot = nil }
     }
 
     private func applyPageSize(_ url: URL?) {
         let sizes = UserDefaults.standard.dictionary(forKey: pageSizesKey) as? [String:Double] ?? [:]
         let value = sizes[url?.host?.lowercased() ?? ""].map { CGFloat($0) } ?? webDensity
-        browser.pageZoom = min(1.8, max(0.45, value))
+        guard value.isFinite else { return }
+        let target = min(1.8, max(0.45, value))
+        if abs(browser.pageZoom - target) > 0.001 { browser.pageZoom = target }
     }
 
     @objc private func switchSite19() {
@@ -878,7 +884,9 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         refreshNetworkSourcesIfNeeded()
         NotificationCenter.default.addObserver(self, selector: #selector(refreshNetworkSourcesIfNeeded), name: UIApplication.didBecomeActiveNotification, object: nil)
         for name in [Notification.Name.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification] {
-            NotificationCenter.default.addObserver(self, selector: #selector(refreshPreferences19), name: name, object: nil)
+            powerObservers20.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                DispatchQueue.main.async { [weak self] in self?.refreshPreferences19() }
+            })
         }
         proxyFeedRefreshTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
             self?.refreshNetworkSourcesIfNeeded()
@@ -1116,6 +1124,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         home?.evaluateJavaScript("window.soraResumeSearch112?.()")
     }
     deinit {
+        for token in powerObservers20 { NotificationCenter.default.removeObserver(token) }
         proxyFeedRefreshTimer?.invalidate()
         for task in searchTasks.values { task.cancel() }
         NotificationCenter.default.removeObserver(self)
@@ -2092,22 +2101,30 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
         if message.name == "soraZoom", message.webView === home, message.frameInfo.isMainFrame,
            let payload = message.body as? [String: Any], let allowed = payload["allowed"] as? Bool {
-            if let low = payload["lowPower"] as? Bool, low != UserDefaults.standard.bool(forKey: "sora.lowPower.19") {
-                UserDefaults.standard.set(low, forKey: "sora.lowPower.19")
+            let defaults = UserDefaults.standard
+            let low = payload["lowPower"] as? Bool
+            let auto = payload["autoNext"] as? Bool
+            let lowChanged = low.map { $0 != defaults.bool(forKey: "sora.lowPower.19") } ?? false
+            let autoChanged = auto.map { $0 != defaults.bool(forKey: "sora.autoNext20") } ?? false
+            if let desktop = payload["desktop"] as? Bool, desktop != defaults.bool(forKey: "sora.desktopPages20") {
+                defaults.set(desktop, forKey: "sora.desktopPages20")
+            }
+            if autoChanged, let auto { defaults.set(auto, forKey: "sora.autoNext20") }
+            if lowChanged, let low {
+                defaults.set(low, forKey: "sora.lowPower.19")
                 refreshPreferences19()
-            }
-            if let desktop = payload["desktop"] as? Bool { UserDefaults.standard.set(desktop, forKey:"sora.desktopPages20") }
-            if let auto = payload["autoNext"] as? Bool {
-                UserDefaults.standard.set(auto,forKey:"sora.autoNext20")
+            } else if autoChanged {
                 installPreferences19(on: browser.configuration.userContentController)
-                browser.evaluateJavaScript("window.__soraAutoNext20 = \(auto)")
             }
-            zoomAllowed = allowed
-            if let size = payload["size"] as? Double { webDensity = CGFloat(size) }
-            applyPageSize(browser.url)
-            for webView in [home, browser] {
-                webView?.scrollView.pinchGestureRecognizer?.isEnabled = allowed
-                if !allowed { webView?.scrollView.setZoomScale(1, animated: false) }
+            if autoChanged, let auto { browser.evaluateJavaScript("window.__soraAutoNext20 = \(auto)") }
+            if let size = payload["size"] as? Double, size.isFinite, (0.45...1.8).contains(size), CGFloat(size) != webDensity {
+                webDensity = CGFloat(size)
+                applyPageSize(browser.url)
+            }
+            if zoomAllowed != allowed {
+                zoomAllowed = allowed
+                home.scrollView.pinchGestureRecognizer?.isEnabled = allowed
+                browser.scrollView.pinchGestureRecognizer?.isEnabled = allowed
             }
             return
         }
@@ -2246,9 +2263,32 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if webView === browser && !browser.isHidden { noteIssue(.webProcess); browser.reload() }
+        let now = ProcessInfo.processInfo.systemUptime
+        previews?.cancelPending20()
+        if webView === browser && !browser.isHidden {
+            noteIssue(.webProcess)
+            cancelPendingRecovery()
+            let previous = lastBrowserExit20
+            lastBrowserExit20 = now
+            if let previous, now - previous < 30 {
+                showSources(section: "origin")
+                return
+            }
+            browser.reload()
+        }
         else if webView === home, let u = Bundle.main.url(forResource: "index", withExtension: "html") {
             study.record(.webProcess)
+            if let previous = lastHomeExit20, now - previous < 30, !home.isHidden,
+               presentedViewController == nil, view.window != nil {
+                let prompt = UIAlertController(title: "توقفت الواجهة", message: "أوقفنا إعادة التحميل المتكررة. تقدر تعيد المحاولة بدون مسح بياناتك.", preferredStyle: .alert)
+                prompt.addAction(UIAlertAction(title: "إعادة المحاولة", style: .default) { [weak self] _ in
+                    self?.lastHomeExit20 = ProcessInfo.processInfo.systemUptime
+                    self?.home.loadFileURL(u, allowingReadAccessTo: u.deletingLastPathComponent())
+                })
+                present(prompt, animated: true)
+                return
+            }
+            lastHomeExit20 = now
             home.loadFileURL(u, allowingReadAccessTo: u.deletingLastPathComponent())
         }
     }
@@ -3286,7 +3326,7 @@ final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
         let hash = SHA256.hash(data: Data(raw.utf8)).map { String(format: "%02x", $0) }.joined()
         return directory.appendingPathComponent(hash + ".jpg")
     }
-    func clear() {
+    func cancelPending20() {
         let old = queue; queue.removeAll(); for raw in old { completion(raw, nil) }
         if active != nil {
             generation += 1
@@ -3298,6 +3338,9 @@ final class SoraPreviewCapture: NSObject, WKNavigationDelegate {
             current = nil
             if let raw { completion(raw, nil) }
         }
+    }
+    func clear() {
+        cancelPending20()
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         for file in files { try? FileManager.default.removeItem(at: file) }
     }
