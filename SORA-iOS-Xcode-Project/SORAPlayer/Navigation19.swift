@@ -49,20 +49,14 @@ struct SitePicker19: View {
         guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
         return UIImage(cgImage: cg)
     }
+    @ViewBuilder
     private func identity20(_ item: [String]) -> some View {
-        let hue = item.count > 2 ? Double(item[2]) ?? 215 : 215
-        let tint = Color(hue: hue / 360, saturation: 0.71, brightness: 0.50)
-        let symbol = item.count > 4 ? item[4] : String(item[0].prefix(1))
-        let photo = item.count > 5 && item[5] == "photo"
-        return ZStack(alignment: .bottomTrailing) {
-            if let logo = thumbnail20(item) {
-                Image(uiImage: logo).resizable().aspectRatio(contentMode: photo ? .fill : .fit)
-                    .frame(width: 66, height: 46).clipped()
-                Text(symbol).font(.caption).frame(width: 20, height: 20).background(tint, in: Circle())
-            } else {
-                Text(symbol).font(.title2).frame(width: 66, height: 46).background(tint.gradient)
-            }
-        }.foregroundStyle(.white).background(.thinMaterial).clipShape(RoundedRectangle(cornerRadius: 11)).accessibilityHidden(true)
+        if let logo = thumbnail20(item) {
+            let photo = item.count > 5 && item[5] == "photo"
+            Image(uiImage: logo).resizable().aspectRatio(contentMode: photo ? .fill : .fit)
+                .frame(width: 66, height: 46).clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 11)).accessibilityHidden(true)
+        }
     }
     var body: some View {
         NavigationStack {

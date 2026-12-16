@@ -222,8 +222,6 @@ body :is(#sora86FavWorksGrid,#historyGrid) .sora-recent-card{flex:0 0 clamp(166p
 .quick20 input:focus-visible,.quick20 select:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){.quick20 input,.quick20 input:before{transition:none}}
 
-.site-visual>.badge20{position:absolute;z-index:3;bottom:6px;right:6px;display:grid;place-items:center;width:24px;height:24px;color:white;border:1px solid #ffffff66;border-radius:8px;font:15px system-ui;pointer-events:none}
-.site-visual--fallback>.badge20{display:none}
 
 #sora86SettingsBody .quick20[hidden],#sora86SettingsBody .quick20 label[hidden],#sora86SettingsBody .sora-settings-list[hidden],#sora86SettingsBody .sora-settings-list button[hidden]{display:none!important}
 #historyGrid .sora-recent-cover{position:relative;overflow:hidden}
@@ -232,3 +230,7 @@ body :is(#sora86FavWorksGrid,#historyGrid) .sora-recent-card{flex:0 0 clamp(166p
 #historyGrid [data-phase=done] .track20::before{background:#56dbad}
 #historyGrid .sora-recent-action[aria-pressed=true]{color:#ff849d}
 #historyGrid .page19{flex:0 0 112px;align-self:center}
+
+body[data-look] #allView .managed-row .site-visual.site-visual--fallback{background:#131824!important}
+body[data-look] #allView .managed-row .site-visual.site-visual--fallback>.initial{top:50%!important;left:50%!important;transform:translate(-50%,-50%)!important;border:none!important;background:transparent!important}
+.site-visual:not(.site-visual--fallback)>.initial,.site-visual>.sora-site-no-art{display:none!important}
