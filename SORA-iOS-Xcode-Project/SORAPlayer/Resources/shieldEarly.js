@@ -13,3 +13,59 @@ const selectors='ins.adsbygoogle,[data-ad-client^="ca-pub-"][data-ad-slot],ifram
 function style(){const target=document.head||document.documentElement;if(!target||document.getElementById('sora-early-shield'))return;const node=document.createElement('style');node.id='sora-early-shield';node.textContent=selectors+'{display:none!important;visibility:hidden!important}';target.append(node)}
 style();if(!document.getElementById('sora-early-shield'))document.addEventListener('DOMContentLoaded',style,{once:true});
 })();
+
+// Guard SORA's own seek gesture before the player receives a stale pointerup.
+// No site controls, network requests, storage or video sources are modified.
+(()=>{
+ 'use strict';
+ if(!/^https?:$/.test(location.protocol))return;
+ let active=null,settle=0;
+ const player=()=>document.getElementById('sora55-player');
+ function clear(){
+  if(!active)return;
+  active.video.removeEventListener('emptied',cancel);
+  active=null;
+ }
+ function cancel(){
+  if(!active)return;
+  const {bar,id}=active;
+  clear();
+  if(bar.classList.contains('active')){
+   bar.dispatchEvent(new PointerEvent('pointercancel',{pointerId:id}));
+  }
+  try{if(bar.hasPointerCapture(id))bar.releasePointerCapture(id)}catch{}
+ }
+ function reflow(){
+  const video=player()?.__soraVideo;
+  if(video?.isConnected&&!document.hidden)video.dispatchEvent(new Event('resize'));
+ }
+ function rotate(){
+  cancel();clearTimeout(settle);
+  if(!player()?.__soraVideo||document.hidden)return;
+  reflow();settle=setTimeout(reflow,280);
+ }
+ window.addEventListener('pointerdown',e=>{
+  const host=player(),video=host?.__soraVideo;
+  if(!video||!e.composedPath().includes(host))return;
+  const bar=host.shadowRoot?.querySelector('.seek');
+  if(!bar||!e.composedPath().includes(bar)||bar.getAttribute('aria-disabled')==='true')return;
+  if(active?.bar===bar&&bar.classList.contains('active'))return;
+  cancel();
+  active={bar,video,id:e.pointerId,source:video.currentSrc};
+  video.addEventListener('emptied',cancel);
+ },true);
+ window.addEventListener('pointerup',e=>{
+  if(!active||active.id!==e.pointerId)return;
+  const {video,source,bar}=active;
+  if(document.hidden||video.currentSrc!==source||!video.isConnected||
+     !e.composedPath().includes(bar)||!Number.isFinite(e.clientX)||!bar.getBoundingClientRect().width)cancel();
+  else clear();
+ },true);
+ for(const type of ['pointercancel','lostpointercapture']){
+  window.addEventListener(type,e=>{if(active?.id===e.pointerId)clear()},true);
+ }
+ window.addEventListener('orientationchange',rotate);
+ document.addEventListener('fullscreenchange',rotate);
+ document.addEventListener('visibilitychange',rotate);
+ window.addEventListener('pagehide',()=>{clearTimeout(settle);cancel()});
+})();
