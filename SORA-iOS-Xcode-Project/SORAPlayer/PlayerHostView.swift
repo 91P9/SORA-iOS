@@ -1361,23 +1361,25 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             DispatchQueue.main.async { [weak self] in self?.wallpaperStatus123(errorMessage) }
             return
         }
-        let asset = AVURLAsset(url: input)
-        guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetMediumQuality),
-              export.supportedFileTypes.contains(.mp4) else {
-            try? fileManager.removeItem(at: input)
-            DispatchQueue.main.async { [weak self] in self?.wallpaperStatus123(errorMessage) }
-            return
-        }
-        export.outputURL = output
-        export.outputFileType = .mp4
-        export.shouldOptimizeForNetworkUse = true
-        export.exportAsynchronously { [weak self] in
+        // Keep the exporter in the task that owns the temporary files. Only
+        // the finished bytes cross back to the main actor for the preview.
+        Task(priority: .userInitiated) { [weak self] in
             defer {
-                try? fileManager.removeItem(at: input)
-                try? fileManager.removeItem(at: output)
+                try? FileManager.default.removeItem(at: input)
+                try? FileManager.default.removeItem(at: output)
             }
+            let asset = AVURLAsset(url: input)
+            guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetMediumQuality),
+                  export.supportedFileTypes.contains(.mp4) else {
+                await self?.wallpaperStatus123(errorMessage)
+                return
+            }
+            export.outputURL = output
+            export.outputFileType = .mp4
+            export.shouldOptimizeForNetworkUse = true
+            await export.export()
             guard export.status == .completed, let data = try? Self.readWallpaper123(output) else {
-                DispatchQueue.main.async { self?.wallpaperStatus123(errorMessage) }
+                await self?.wallpaperStatus123(errorMessage)
                 return
             }
             self?.previewWallpaper115(data, mime: "video/mp4")
@@ -3199,22 +3201,22 @@ private class SORAProxyAuthGuard: NSObject, URLSessionTaskDelegate, @unchecked S
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
-                    completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+                    completionHandler: @escaping @MainActor @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         respond(to: challenge, completionHandler: completionHandler)
     }
 
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
-                    completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+                    completionHandler: @escaping @MainActor @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         respond(to: challenge, completionHandler: completionHandler)
     }
 
     private func respond(to challenge: URLAuthenticationChallenge,
-                         completionHandler: (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+                         completionHandler: @escaping @MainActor @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         if Self.requiresPassword(challenge) {
             denied = true
-            completionHandler(.cancelAuthenticationChallenge, nil)
+            DispatchQueue.main.async { completionHandler(.cancelAuthenticationChallenge, nil) }
         } else {
-            completionHandler(.performDefaultHandling, nil)
+            DispatchQueue.main.async { completionHandler(.performDefaultHandling, nil) }
         }
     }
 }

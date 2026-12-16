@@ -163,14 +163,33 @@ final class DiagnosticLog19: ObservableObject {
             return (row.type, counts[row.type]?.count ?? 0)
         }.sorted { $0.1 > $1.1 }
     }
+    // Counts in this log are bounded at 80. A single spelling for all
+    // values gives misleading Arabic, especially for two occurrences.
+    static func quantity(_ count: Int, _ one: String, _ pair: String, _ few: String, _ many: String) -> String {
+        if count == 1 { return one }
+        if count == 2 { return pair }
+        return count.formatted(.number.locale(Locale(identifier:"ar_SA"))) + " " + ((3...10).contains(count) ? few : many)
+    }
+    static func age(_ date: Date, at now: Date) -> String {
+        let minutes = Int(max(0, now.timeIntervalSince(date)) / 60)
+        switch minutes {
+        case 0: return "الآن"
+        case 1..<60: return "قبل " + quantity(minutes, "دقيقة", "دقيقتين", "دقائق", "دقيقة")
+        case 60..<1440: return "قبل " + quantity(minutes / 60, "ساعة", "ساعتين", "ساعات", "ساعة")
+        default: return "قبل " + quantity(minutes / 1440, "يوم", "يومين", "أيام", "يومًا")
+        }
+    }
+    static func recoveries(_ count: Int) -> String {
+        "عاد التشغيل في " + quantity(count, "حالة واحدة", "حالتين", "حالات", "حالة")
+    }
     static func insight(_ rows: [Incident19]) -> String {
         guard let first = groups(rows).first else { return "لا توجد أخطاء مسجّلة" }
         let matching = rows.filter { $0.type == first.type }
         let sites = Set(matching.compactMap { $0.site }).count
         var text = first.type.info.title
         if first.count > 1 {
-            text += " · " + String(first.count) + " مرات"
-            if sites > 1 { text += " في " + String(sites) + " مواقع" }
+            text += " · " + quantity(first.count, "مرة", "مرتين", "مرات", "مرة")
+            if sites > 1 { text += " في " + quantity(sites, "موقع واحد", "موقعين", "مواقع", "موقعًا") }
             else if sites == 1 && matching.allSatisfy({ $0.site != nil }) { text += " في موقع واحد" }
         }
         return text
@@ -179,7 +198,7 @@ final class DiagnosticLog19: ObservableObject {
     // report. No install identifier, original date, real hostname or digest.
     static func report(_ rows: [Incident19]) -> String {
         let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "19.0"
-        let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "1902"
+        let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "1903"
         var lines = ["SORA " + version + " (" + build + ")", "دراسة الأخطاء · آخر سبعة أيام",
                      "عدد الحالات " + String(rows.count), insight(rows), ""]
         for item in groups(rows) {
@@ -264,7 +283,7 @@ struct StudyPanel19: View {
                                 .font(.headline).foregroundStyle(.cyan)
                             Text(top.type.info.advice).font(.subheadline)
                             if rows.contains(where:{ $0.resumed }) {
-                                Label("عاد التشغيل بعد " + String(rows.filter { $0.resumed }.count) + " من الحالات",
+                                Label(DiagnosticLog19.recoveries(rows.filter { $0.resumed }.count),
                                       systemImage:"checkmark.circle").font(.footnote).foregroundStyle(.mint)
                             }
                         }.padding(.vertical,4)
@@ -290,7 +309,9 @@ struct StudyPanel19: View {
                                         if let via = row.viaProxy { Text(via ? "بديل" : "مباشر") }
                                         if row.resumed { Text("عاد التشغيل").foregroundStyle(.mint) }
                                         Spacer()
-                                        Text(row.time,style:.relative)
+                                        TimelineView(.periodic(from:.now,by:30)) { clock in
+                                            Text(DiagnosticLog19.age(row.time,at:clock.date))
+                                        }
                                     }.font(.caption).foregroundStyle(.secondary)
                                 }.padding(.vertical,3)
                             }
@@ -329,7 +350,8 @@ struct StudyPanel19: View {
             .sheet(item:$report) { ReportView19(document:$0) }
             .onAppear { log.trim() }
         }
-        .tint(.cyan).environment(\.layoutDirection,.rightToLeft).preferredColorScheme(.dark)
+        .tint(.cyan).environment(\.layoutDirection,.rightToLeft)
+        .environment(\.locale,Locale(identifier:"ar_SA")).preferredColorScheme(.dark)
     }
 }
 
