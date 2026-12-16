@@ -224,3 +224,11 @@ body :is(#sora86FavWorksGrid,#historyGrid) .sora-recent-card{flex:0 0 clamp(166p
 
 .site-visual>.badge20{position:absolute;z-index:3;bottom:6px;right:6px;display:grid;place-items:center;width:24px;height:24px;color:white;border:1px solid #ffffff66;border-radius:8px;font:15px system-ui;pointer-events:none}
 .site-visual--fallback>.badge20{display:none}
+
+#sora86SettingsBody .quick20[hidden],#sora86SettingsBody .quick20 label[hidden],#sora86SettingsBody .sora-settings-list[hidden],#sora86SettingsBody .sora-settings-list button[hidden]{display:none!important}
+#historyGrid .sora-recent-cover{position:relative;overflow:hidden}
+#historyGrid .track20{position:absolute;z-index:4;inset:auto 9px 6px;height:4px;background:#ffffff50;border-radius:5px;pointer-events:none;overflow:hidden;box-shadow:0 1px 4px #0007}
+#historyGrid .track20::before{content:"";display:block;width:var(--watched20);height:100%;border-radius:inherit;background:var(--sora-tint,#c5b7ff);margin-left:auto}
+#historyGrid [data-phase=done] .track20::before{background:#56dbad}
+#historyGrid .sora-recent-action[aria-pressed=true]{color:#ff849d}
+#historyGrid .page19{flex:0 0 112px;align-self:center}

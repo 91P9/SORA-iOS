@@ -466,7 +466,17 @@ function removeEpisode19(a){
  });
 }
 let visibleHistory19=60;
-function renderEpisodes(){renderResume();const grid=el('historyGrid');if(!grid)return;grid.replaceChildren();
+function progress20(cover,a,done){
+ const duration=Number(a.duration),position=Number(a.position);
+ if(!done&&!(duration>0&&position>0&&Number.isFinite(duration)&&Number.isFinite(position)))return;
+ const percent=done?100:Math.min(100,Math.max(0,Math.round(100*position/duration)));
+ const track=txt('span','','track20');
+ track.style.setProperty('--watched20',percent+'%');
+ track.setAttribute('aria-hidden','true');
+ cover.append(track);
+ cover.setAttribute('aria-label','افتح '+episodeTitle121(a.title,a.url)+'، '+(done?'مكتملة':'شاهدت '+percent+'٪'));
+}
+function renderEpisodes(){renderResume();const grid=el('historyGrid');if(!grid)return;const oldX20=grid.scrollLeft;grid.replaceChildren();
  if(!episodes.length){grid.append(txt('p','افتح صفحة حلقة لتظهر هنا مع صورتها ورابطها.','empty'));return}
  const favorites=new Set(favoriteEpisodes.map(e=>episodeKey15(e.url)));
  const watching=grid.dataset.view==='watching';
@@ -476,10 +486,12 @@ function renderEpisodes(){renderResume();const grid=el('historyGrid');if(!grid)r
  makeEpisodeThumb(cover,a);
  const phase=collections19.has('done',a)?'done':a.position>=1?'watching':'visited';
  card.dataset.phase=phase;
+ progress20(cover,a,phase==='done');
  const badge=txt('span',phase==='done'?'مكتملة':phase==='watching'?remainingTime(a):'فتح ›','sora-recent-ep');cover.append(badge);
  const info=document.createElement('div');info.className='sora-recent-details';info.append(txt('b',episodeTitle121(a.title,a.url)),txt('small',a.host));
  const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;align-items:center';
- const star=txt('button',favorites.has(episodeKey15(a.url))?'♥':'♡','sora-recent-action');star.setAttribute('aria-label','حفظ الحلقة في المفضلة');
+ const saved20=favorites.has(episodeKey15(a.url));
+ const star=txt('button',saved20?'♥':'♡','sora-recent-action');star.setAttribute('aria-pressed',String(saved20));star.setAttribute('aria-label',saved20?'إزالة من المفضلة':'حفظ الحلقة في المفضلة');
  star.onclick=()=>{favoriteEpisodes=favoriteEpisodes.some(e=>sameEpisode19(e,a))?favoriteEpisodes.filter(e=>!sameEpisode19(e,a)):[a,...favoriteEpisodes];persistFavoriteEpisodes();renderEpisodes();renderFavoriteEpisodes()};
  const remove=txt('button','⋯','sora-recent-action');remove.type='button';remove.setAttribute('aria-label','خيارات الحلقة');remove.onclick=()=>collections19.menu(remove,a,[
   {title:favoriteEpisodes.some(x=>sameEpisode19(x,a))?'إزالة من المفضلة':'إضافة للمفضلة',icon:'heart',action:()=>star.click()}
@@ -490,6 +502,8 @@ function renderEpisodes(){renderResume();const grid=el('historyGrid');if(!grid)r
   const more=txt('button','عرض المزيد · '+(rows.length-visibleHistory19),'page19');
   more.onclick=()=>{visibleHistory19+=60;renderEpisodes()};grid.append(more);
  }
+ if(!rows.length)grid.append(txt("p","ما عندك حلقات قيد المشاهدة","empty"));
+ if(oldX20)grid.scrollLeft=oldX20;
 }
 function renderFavoriteEpisodes(){const grid=el('sora86FavWorksGrid');if(!grid)return;grid.replaceChildren();
  if(!favoriteEpisodes.length){grid.append(txt('p','احفظ حلقة من آخر مشاهدة بالضغط على القلب.','empty'));return}
@@ -736,7 +750,7 @@ function renderSettingsRoot() {
   ['التصفح', [['الاتصال والبروكسي', '', 'network'], ['حجب الإعلانات', '', 'shield'], ['إدارة المواقع', '', 'manage']]],
   ['التطبيق', [['الأداء وإمكانية الوصول', zoom ? 'تكبير الصفحات مفعّل' : '', 'performance'], ['دراسة الأخطاء', '', 'diagnostics'], ['النسخ الاحتياطي', '', 'backup']]]
  ];
- const pins=read('sora.pins121',[]);
+ const savedPins20=read('sora.pins121',[]);const pins=Array.isArray(savedPins20)?savedPins20:[];
  const pinned=groups.flatMap(g=>g[1]).filter(r=>pins.includes(r[2]));
  if(pinned.length){
   for(const group of groups)group[1]=group[1].filter(r=>!pins.includes(r[2]));
@@ -753,10 +767,18 @@ function renderSettingsRoot() {
  empty.hidden=true;box.append(empty);
  finder.oninput=()=>{
   let count=0;
+  const normalize20=x=>String(x||'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/[ً-ٟـ]/g,'');
+  const terms20=normalize20(finder.value.trim()).split(/\s+/);
+  const extras20=['الكمبيوتر سطح المكتب ديسكتوب desktop','التالي تلقائي تشغيل الحلقات','القائمة الشريط الجانبي تصغير','حجم الصفحات تصغير مقياس زوم'];
+  [...quick.querySelectorAll('label')].forEach((label,i)=>{
+   const value=normalize20(label.textContent+' '+extras20[i]);
+   label.hidden=!terms20.every(word=>value.includes(word));
+   if(!label.hidden)count++;
+  });
+  quick.hidden=count===0;
   for(const group of box.querySelectorAll('.sora-settings-list')){
    for(const row of group.children){
-    const norm=x=>x.toLowerCase().replace(/[أإآ]/g,'ا').replace(/[ً-ٟـ]/g,'');
-    row.hidden=!norm(finder.value.trim()).split(/\s+/).every(word=>norm(row.dataset.find).includes(word));
+    row.hidden=!terms20.every(word=>normalize20(row.dataset.find).includes(word));
     if(!row.hidden)count++;
    }
    group.hidden=group.previousElementSibling.hidden=![...group.children].some(row=>!row.hidden);
