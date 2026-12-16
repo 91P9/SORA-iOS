@@ -2,6 +2,17 @@
    bookmarks, ad shield, browser player, network recovery and saved preferences. */
 (()=>{'use strict';
 const el=id=>document.getElementById(id);
+window.soraStudy19=kind=>{
+ if(!['open','settings','interface','storage','search','unsupported'].includes(kind))return;
+ try{
+  const handler=window.webkit?.messageHandlers?.soraStudy19;
+  if(handler)handler.postMessage(kind);
+  else if(kind==='open')alert('دراسة الأخطاء متاحة داخل تطبيق سورا على الآيفون.');
+ }catch{}
+};
+// Only categorical signals leave the bundled interface. No exception text.
+window.addEventListener('error',ev=>{if(ev instanceof ErrorEvent)window.soraStudy19('interface')});
+window.addEventListener('unhandledrejection',()=>window.soraStudy19('interface'));
 const root=document.documentElement;
 const themeKey='sora.theme.v86',photoKey='sora.wallpaper.v86',episodesKey='sora.episodes.v86',favoriteEpisodesKey='sora.favoriteEpisodes.v86',studioKey='sora.studio.layout.v86';
 const themes=[
@@ -74,7 +85,7 @@ function saveEpisodes(){
  // serialized copy first. A full device must never silently erase history.
  const compact=a=>({...a,frame13:undefined,image:a.image?.startsWith('data:')?a.remoteImage||'':a.image});
  try{localStorage.setItem(episodesKey,JSON.stringify(episodes.map((a,i)=>i<10?a:compact(a))));return}catch{}
- try{localStorage.setItem(episodesKey,JSON.stringify(episodes.map(compact)))}catch{message('المساحة ممتلئة. تعذّر حفظ آخر مشاهدة.')}
+ try{localStorage.setItem(episodesKey,JSON.stringify(episodes.map(compact)))}catch{window.soraStudy19('storage');message('المساحة ممتلئة. تعذّر حفظ آخر مشاهدة.')}
 }
 const identity19=new Map();
 function episodeKey15(url){
@@ -624,7 +635,7 @@ function navGesture() {
  }
  for(const button of buttons)button.onclick=()=>{if(Date.now()>=suppressUntil)setTab86(button.dataset.tab)};
 }
-const settingPaths={layout:'M4 5h7v6H4z M13 5h7v6h-7z M4 13h16v6H4z',themes:'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1 M7.5 10h.01 M11 7h.01 M15 8h.01 M17 11h.01',studio:'M4 5h16v14H4z M10 9l5 3-5 3z',network:'M3 9a14 14 0 0 1 18 0 M6 12a9 9 0 0 1 12 0 M9 15a5 5 0 0 1 6 0 M12 18h.01',shield:'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z M9 12l2 2 4-4',manage:'M4 6h16 M4 12h16 M4 18h16 M8 4v4 M15 10v4 M10 16v4',performance:'M12 3v9l5 3 M21 12a9 9 0 1 1-9-9',backup:'M4 12a8 8 0 1 0 2-5 M4 4v5h5 M12 8v5l3 2'};
+const settingPaths={diagnostics:'M2 12h5l3-8 4 16 3-8h5',layout:'M4 5h7v6H4z M13 5h7v6h-7z M4 13h16v6H4z',themes:'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1 M7.5 10h.01 M11 7h.01 M15 8h.01 M17 11h.01',studio:'M4 5h16v14H4z M10 9l5 3-5 3z',network:'M3 9a14 14 0 0 1 18 0 M6 12a9 9 0 0 1 12 0 M9 15a5 5 0 0 1 6 0 M12 18h.01',shield:'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z M9 12l2 2 4-4',manage:'M4 6h16 M4 12h16 M4 18h16 M8 4v4 M15 10v4 M10 16v4',performance:'M12 3v9l5 3 M21 12a9 9 0 1 1-9-9',backup:'M4 12a8 8 0 1 0 2-5 M4 4v5h5 M12 8v5l3 2'};
 function addRow(container,icon,title,subtitle,page){const button=document.createElement('button');button.type='button';const symbol=txt('span','','sora-setting-icon'),svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS('http://www.w3.org/2000/svg','path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',settingPaths[page]||settingPaths.layout);svg.append(path);symbol.append(svg);symbol.dataset.kind=page;const labels=document.createElement('span');labels.className='sora-setting-text';labels.append(txt('strong',title));button.dataset.find=[title,subtitle,({
  themes:'تمويه تعتيم زجاج شفافية خلفية متحركة GIF ثيمات ألوان',
  network:'بروكسي فحص اتصال خوادم تحديث SOCKS5 HTTP',
@@ -632,8 +643,8 @@ function addRow(container,icon,title,subtitle,page){const button=document.create
  performance:'بطارية حركة طاقة نسخ تكبير معاينات صور',
  shield:'حماية نوافذ حظر قواعد إعلانات',
  studio:'سرعة تقديم فيديو ترجمة صوت طولي عرضي',
- backup:'استعادة تصدير بيانات',layout:'شبكة عرض بطاقات'
- })[page]].join(' ');button.append(symbol,labels,txt('span','‹','sora-settings-chevron'));button.onclick=()=>settingsPage(page);container.append(button)}
+ diagnostics:'تشخيص تحليل سجل الاخطاء أعطال تعطل المشاكل تقرير تصدير مشاركة',backup:'استعادة تصدير بيانات',layout:'شبكة عرض بطاقات'
+ })[page]].join(' ');button.append(symbol,labels,txt('span','‹','sora-settings-chevron'));button.dataset.settingsKey=page;button.onclick=()=>page==='diagnostics'?window.soraStudy19('open'):settingsPage(page);container.append(button)}
 let activeHelp12;
 function dismissHelp12(){
  if(!activeHelp12)return;
@@ -701,7 +712,7 @@ function renderSettingsRoot() {
   ['المظهر', [['المظهر والخلفية', 'الثيمات والخلفية وشفافية الزجاج', 'themes'], ['أوضاع العرض', 'حجم الواجهة الخط القوائم الأيقونات المسافات البطاقات', 'layout']]],
   ['المشاهدة', [['ستوديو المشغّل', 'الطولي والعرضي وملء الشاشة', 'studio']]],
   ['التصفح', [['الاتصال والبروكسي', '', 'network'], ['حجب الإعلانات', '', 'shield'], ['إدارة المواقع', '', 'manage']]],
-  ['التطبيق', [['الأداء وإمكانية الوصول', zoom ? 'تكبير الصفحات مفعّل' : '', 'performance'], ['النسخ الاحتياطي', '', 'backup']]]
+  ['التطبيق', [['الأداء وإمكانية الوصول', zoom ? 'تكبير الصفحات مفعّل' : '', 'performance'], ['دراسة الأخطاء', '', 'diagnostics'], ['النسخ الاحتياطي', '', 'backup']]]
  ];
  const pins=read('sora.pins121',[]);
  const pinned=groups.flatMap(g=>g[1]).filter(r=>pins.includes(r[2]));
@@ -839,7 +850,7 @@ function settingsPage(page){if(!subpage){settingsRootScroll=window.scrollY;setti
  if(page==='backup')backupSettings(container);
  if(page==='studio')studioSettings(container);
  }catch(error){
- console.error('SORA settings page failed:',page,error);container.replaceChildren();
+ window.soraStudy19('settings');console.error('SORA settings page failed:',page,error);container.replaceChildren();
  const card=boxCard(container);card.append(txt('h3','تعذر فتح هذا القسم'),txt('p','لم تُحذف إعداداتك. أعد المحاولة، وإذا استمرت المشكلة ارجع إلى صفحة الإعدادات.'));
  const retry=txt('button','إعادة المحاولة');retry.onclick=()=>settingsPage(page);card.append(retry);
  }
@@ -2053,6 +2064,8 @@ async function search94(query) {
  save('sora.meta94',meta94);
  status.textContent = found ? found + ' نتيجة' : failed.length===sources.size?'تعذّر البحث في المواقع':'ما لقينا تطابقًا في المواقع التي استجابت';
  if(failed.length){
+  if(failed.some(([,unsupported])=>!unsupported))window.soraStudy19('search');
+  if(failed.some(([,unsupported])=>unsupported))window.soraStudy19('unsupported');
   const details=node('details','missed19');details.append(node('summary','','تعذّر البحث في '+failed.length+' مواقع'));
   for(const [entry,unsupported] of failed){
    const link=node('button','',entry.name+' · '+(unsupported?'بحث غير مدعوم':'تعذّر الاتصال'));

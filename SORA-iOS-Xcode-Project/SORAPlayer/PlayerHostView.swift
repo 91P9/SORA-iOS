@@ -130,7 +130,37 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var recoveryCount = 0
     private var pageLoaded = false
     private var pendingPageURL: URL?
-    private var pageGeneration = 0
+    private var pageGeneration = 0 {
+        didSet { pendingStudy = nil; lastHTTPStudy = nil }
+    }
+    private let study = DiagnosticLog19()
+    // Ephemeral correlation only. Clear on a distinct navigation or a new playback.
+    private var pendingStudy: (id: UUID, key: String, reloading: Bool)?
+    private var lastHTTPStudy: URL?
+
+    private func showStudy19() {
+        guard presentedViewController == nil else { return }
+        let page = browser.isHidden ? nil : (pendingPageURL ?? browser.url)
+        let view = StudyPanel19(log:study,page:page,viaProxy:page == nil ? nil : proxyInUse)
+        let host = UIHostingController(rootView:view)
+        host.modalPresentationStyle = .pageSheet
+        host.sheetPresentationController?.detents = [.large()]
+        host.sheetPresentationController?.prefersGrabberVisible = true
+        present(host,animated:true) {
+            #if targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("--sora-study-smoke"),
+               let dir = FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask).first {
+                try? Data("visible".utf8).write(to:dir.appendingPathComponent("sora-study-visible"),options:.atomic)
+            }
+            #endif
+        }
+    }
+
+    @discardableResult
+    private func noteIssue(_ issue: Issue19, at url: URL? = nil) -> UUID? {
+        guard study.enabled, !browser.isHidden else { return nil }
+        return study.record(issue,url:url ?? pendingPageURL ?? browser.url,viaProxy:proxyInUse)
+    }
     private var lastAssist17 = Date.distantPast
     private var lastMediaRecovery = Date.distantPast
     private var mediaRecoveryKey: String?
@@ -603,6 +633,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private func finishAdRefresh(_ ok: Bool) {
         if ok { UserDefaults.standard.set(Date(), forKey: remoteAdListUpdatedKey) }
         finishBackgroundWork("ad-blocklist")
+        if !ok { study.record(.filters) }
         adRefreshState = ok ? "finished" : "failed"
         publishAdRefresh()
         if adRefreshUserInitiated { showActivity(ok ? "اكتمل تحديث الحجب" : "تعذّر تحديث الحجب") }
@@ -799,6 +830,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             c.userContentController.add(self, name: "soraProxyAudit")
             c.userContentController.add(self, name: "soraSearch")
             c.userContentController.add(self, name: "soraActivity")
+            c.userContentController.add(self, name: "soraStudy19")
             c.userContentController.add(self, name: "soraZoom")
         } else {
             c.userContentController.add(self, name: "soraHistory")
@@ -1689,6 +1721,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 self.pageLoaded = false
                 self.browser.stopLoading()
                 self.pendingPageURL = url
+                if playbackFailure { self.pendingStudy?.reloading = true }
                 if playbackFailure, let position, position.isFinite, position > 1, self.browser.url == url {
                     self.resumeRequest = (url, position)
                 }
@@ -1705,6 +1738,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 // Continue into a different batch if the first race fails. Never reload a
                 // page until a candidate passes; cancel if the user navigates or media resumes.
                 let attempt = self.recoveryCount
+                if attempt >= 3 { self.noteIssue(.noRoute,at:url) }
                 if attempt < 3 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
                         guard let self = self, self.pageGeneration == generation,
@@ -1814,6 +1848,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
             player,
             UIMenu(title: "الاتصال", image: UIImage(systemName: "wifi"), children: network),
             UIMenu(title: "الحماية", image: UIImage(systemName: "shield"), children: protection),
+            action("دراسة الأخطاء", "waveform.path.ecg") { $0.showStudy19() },
             action("العودة إلى المواقع", "house") { $0.showHomeSources() }
         ]
     }
@@ -1880,7 +1915,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                   UIApplication.shared.applicationState == .active, presentedViewController == nil,
                   Date().timeIntervalSince(lastAssist17) > 60, let url = browser.url,
                   url.scheme == "https", url.user == nil, url.password == nil else { return }
-            if body["reason"] as? String == "blank", recoveryCount < 3,
+            guard let reason = body["reason"] as? String, ["blank","error","episode"].contains(reason) else { return }
+            if reason == "episode" { noteIssue(.episode,at:url) }
+            else if lastHTTPStudy != url { noteIssue(reason == "blank" ? .blank : .server,at:url) }
+            if reason == "blank", recoveryCount < 3, NavigationPolicy19.publicPage(url),
                pendingPageURL == url, !isBlockedURL(url) {
                 pageLoaded = false
                 titleLabel.text = "جارٍ تجربة اتصال بديل…"
@@ -1911,6 +1949,10 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let videoID = (body["videoID"] as? String).flatMap { $0.count <= 48 ? $0 : nil }
         let key = (frame?.absoluteString ?? "") + "|" + (videoID ?? source?.absoluteString ?? "")
         if kind == "playing" {
+            if let pending = pendingStudy, pending.key == key || pending.reloading {
+                study.playbackReturned(pending.id,url:browser.url)
+                pendingStudy = nil
+            }
             if recoveryRunning && mediaRecoveryKey == key {
                 cancelPendingRecovery(); automaticConnection.markCurrentHealthy(); recoveryCount = 0
                 automaticConnection.reportHealthyPlayback()
@@ -1919,6 +1961,11 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 mediaRecoveryKey = nil; recoveryCount = 0; automaticConnection.markCurrentHealthy()
             }
             return
+        }
+        if ["network","stall","decode"].contains(kind), (body["videoID"] as? String) != nil {
+            let issue: Issue19 = kind == "stall" ? .stall : kind == "decode" ? .decode :
+                (body["code"] as? Int == 4 ? .format : .mediaNetwork)
+            if let id = noteIssue(issue,at:browser.url) { pendingStudy = (id,key,false) }
         }
         guard ["network", "stall"].contains(kind), !recoveryRunning, recoveryCount < 6,
               Date().timeIntervalSince(lastMediaRecovery) > 14,
@@ -1968,6 +2015,17 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "soraStudy19" {
+            guard message.webView === home, message.frameInfo.isMainFrame,
+                  let current = home.url, current.isFileURL,
+                  current.standardizedFileURL.path == Bundle.main.url(forResource:"index",withExtension:"html")?.standardizedFileURL.path,
+                  let code = message.body as? String else { return }
+            if code == "open", !home.isHidden { showStudy19() }
+            else if let type = Issue19(rawValue:code), [.interface,.settings,.search,.unsupported,.storage].contains(type) {
+                study.record(type)
+            }
+            return
+        }
         if message.name == "soraMenu121", message.webView === home || message.webView === browser {
             presentSoraMenu121(message)
             return
@@ -2111,6 +2169,18 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         #if targetEnvironment(simulator)
+        if webView === home && ProcessInfo.processInfo.arguments.contains("--sora-study-smoke") {
+            // Simulator only, with fixtures in a throwaway app installation.
+            study.clear(); study.enable(true)
+            let test = URL(string:"https://fixture.invalid/episode/5")
+            let now = Date()
+            study.record(.blank,url:test,now:now.addingTimeInterval(-140))
+            study.record(.stall,url:test,viaProxy:false,now:now.addingTimeInterval(-100))
+            if let id = study.record(.stall,url:test,viaProxy:false,now:now.addingTimeInterval(-50)) {
+                study.playbackReturned(id,url:test)
+            }
+            home.evaluateJavaScript("window.selectTab('settings'); document.querySelector('[data-settings-key=diagnostics]')?.click()")
+        }
         if webView === home && ProcessInfo.processInfo.arguments.contains("--sora-smoke") {
             home.evaluateJavaScript("!!(document.querySelector('#anime .site') && document.body.dataset.look && window.soraPlayerUI112?.arrange)") { result, error in
                 guard error == nil, result as? Bool == true,
@@ -2156,13 +2226,20 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 "not available in your location", "geo-blocked", "geoblocked",
                 "region restricted", "access denied", "an error occurred in the server components render",
                 "502 bad gateway", "503 service unavailable", "تعذر الاتصال بالخادم", "الخدمة غير متاحة", "حدث خطأ في الخادم"].contains(where: text.contains) {
-                if let url = self.browser.url ?? self.siteRoot { self.retryWithAlternative(url) }
+                if let url = self.browser.url ?? self.siteRoot {
+                    if self.lastHTTPStudy != url {
+                        let restricted = ["not available","geo-blocked","geoblocked","region restricted","access denied"].contains(where:text.contains)
+                        self.noteIssue(restricted ? .denied : .server,at:url)
+                    }
+                    self.retryWithAlternative(url)
+                }
             }
         }
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if webView === browser && !browser.isHidden { browser.reload() }
+        if webView === browser && !browser.isHidden { noteIssue(.webProcess); browser.reload() }
         else if webView === home, let u = Bundle.main.url(forResource: "index", withExtension: "html") {
+            study.record(.webProcess)
             home.loadFileURL(u, allowingReadAccessTo: u.deletingLastPathComponent())
         }
     }
@@ -2179,6 +2256,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         if let failed = (error as NSError).userInfo[NSURLErrorFailingURLErrorKey] as? URL,
            let pendingPageURL, failed != pendingPageURL { return }
         pageLoaded = false
+        if let type = Issue19.navigation(error as NSError) { noteIssue(type) }
         if (error as NSError).code == URLError.notConnectedToInternet.rawValue {
             titleLabel.text = "لا يوجد اتصال بالإنترنت"
             return
@@ -2202,6 +2280,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     private func recoverAfterProxyAuthentication(host: String? = nil, port: Int? = nil) {
         guard !browser.isHidden, automaticConnection.rejectActiveAuthentication(host: host, port: port) else { return }
+        noteIssue(.proxyAuth)
         proxyInUse = false
         recoveryRunning = false
         pageLoaded = false
@@ -2215,7 +2294,17 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        if webView === browser, isBlockedURL(navigationResponse.response.url) { decisionHandler(.cancel); return }
+        if webView === browser, isBlockedURL(navigationResponse.response.url) {
+            if navigationResponse.isForMainFrame { noteIssue(.shield,at:navigationResponse.response.url) }
+            decisionHandler(.cancel); return
+        }
+        if webView === browser, navigationResponse.isForMainFrame,
+           let response = navigationResponse.response as? HTTPURLResponse {
+            if let issue = Issue19.http(response.statusCode) {
+                lastHTTPStudy = response.url
+                noteIssue(issue,at:response.url)
+            } else { lastHTTPStudy = nil }
+        }
         if webView === browser, let response = navigationResponse.response as? HTTPURLResponse, response.statusCode == 407 {
             decisionHandler(.cancel)
             recoverAfterProxyAuthentication()
@@ -2263,7 +2352,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         if webView === browser, (scheme == "http" || scheme == "https") {
             if navigationAction.targetFrame == nil, url.host?.lowercased() != browser.url?.host?.lowercased() { rememberPopup(url) }
             if isBlockedURL(url) {
-                if navigationAction.targetFrame?.isMainFrame == true { titleLabel.text = "منعته الحماية · راجع القواعد" }
+                if navigationAction.targetFrame?.isMainFrame == true { noteIssue(.shield,at:url); titleLabel.text = "منعته الحماية · راجع القواعد" }
                 decisionHandler(.cancel); return
             }
             if navigationAction.targetFrame?.isMainFrame == true,

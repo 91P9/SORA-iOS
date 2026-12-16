@@ -1391,7 +1391,7 @@ case 'playing':t.intent=true;t.initial=false;t.at=now;t.time=v.currentTime||0;t.
 case 'pause':if(!v.error&&(!t.initial||t.started||now-t.touched>25000)){t.intent=false;t.reported=false;}break;
 case 'ended':t.intent=false;t.reported=false;t.started=false;t.initial=false;break;
 case 'emptied':t.started=false;t.reported=false;t.at=now;t.intent=now-t.touched<25000;t.initial=t.intent;break;
-case 'error':if(t.intent&&(v.error?.code===2||(v.error?.code===4&&t.initial&&!!(v.currentSrc||v.src))))send(v,'network');break;
+case 'error':if(t.intent&&v.error?.code===3){send(v,'decode');break}if(t.intent&&(v.error?.code===2||(v.error?.code===4&&t.initial&&!!(v.currentSrc||v.src))))send(v,'network');break;
 case 'timeupdate':if(v.currentTime>t.time+.3){t.at=now;t.time=v.currentTime;t.started=true;t.initial=false;t.reported=false;if(!v.paused&&now-lastSuccess>12000){lastSuccess=now;tell(v,'playing')}}break;
 }}
 const wired=new WeakSet();function register(v){track(v);if(wired.has(v))return;wired.add(v);for(const n of ['play','playing','pause','ended','emptied','error','timeupdate'])v.addEventListener(n,event,{passive:true})}
