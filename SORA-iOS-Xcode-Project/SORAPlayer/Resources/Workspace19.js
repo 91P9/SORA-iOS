@@ -10,7 +10,7 @@ window.soraPickerSnapshot19=()=>{
   const snapshot=enabled?soraPreviewMemory.get(entry.url):null;
   const art=[cached,snapshot,meta94[entry.url]?.icon].find(a=>a&&a.length<Math.min(56000,budget)&&/^data:image\/(png|jpeg|webp);base64,/.test(a));
   if(art)budget-=art.length;
-  return [entry.name,entry.url,'',art?art.split(',')[1]:'','',art&&(art===cached||art===snapshot)?'photo':'icon'];
+  return [entry.name,entry.url,enabled?'cache':'',art?art.split(',')[1]:'','',art&&(art===cached||art===snapshot)?'photo':'icon'];
  }
  const fav=buckets.flatMap(g=>g.items).filter(e=>favoriteUrls.includes(e.url));
  return JSON.stringify([{label:'المفضلة',items:fav.map(row)},...buckets.map(b=>({label:b.label,items:b.items.map(row)}))].filter(g=>g.items.length));

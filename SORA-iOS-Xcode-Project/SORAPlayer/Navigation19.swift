@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import ImageIO
+import CryptoKit
 
 /// Never retain authentication pages or send their URLs to diagnostic requests.
 enum NavigationPolicy19 {
@@ -40,24 +41,6 @@ struct SitePicker19: View {
     private func matches(_ item: [String]) -> Bool {
         item.count >= 2 && (query.isEmpty || item.prefix(2).joined(separator: " ").localizedCaseInsensitiveContains(query))
     }
-    private func thumbnail20(_ item: [String]) -> UIImage? {
-        guard item.count > 3, !item[3].isEmpty, item[3].utf8.count < 56000,
-              let data = Data(base64Encoded: item[3]),
-              let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceThumbnailMaxPixelSize: 144, kCGImageSourceCreateThumbnailWithTransform: true]
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        return UIImage(cgImage: cg)
-    }
-    @ViewBuilder
-    private func identity20(_ item: [String]) -> some View {
-        if let logo = thumbnail20(item) {
-            let photo = item.count > 5 && item[5] == "photo"
-            Image(uiImage: logo).resizable().aspectRatio(contentMode: photo ? .fill : .fit)
-                .frame(width: 66, height: 46).clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 11)).accessibilityHidden(true)
-        }
-    }
     var body: some View {
         NavigationStack {
             List {
@@ -73,7 +56,7 @@ struct SitePicker19: View {
                                         open(url)
                                     } label: {
                                         HStack(spacing: 12) {
-                                            identity20(item)
+                                            SiteArtwork2006(item: item).id(item[1])
                                             VStack(alignment: .leading, spacing: 3) {
                                                 Text(item[0]).foregroundStyle(.primary).lineLimit(1)
                                                 Text(url.host ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -95,5 +78,59 @@ struct SitePicker19: View {
             .navigationTitle("تبديل الموقع").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("تم") { dismiss() } }
         }.environment(\.layoutDirection,.rightToLeft).preferredColorScheme(.dark)
+    }
+}
+
+private struct SiteArtwork2006: View {
+    let item: [String]
+    @State private var image: UIImage?
+    @State private var photo = false
+
+    // Match SoraPreviewCapture's cache and its seven-day freshness limit.
+    nonisolated private static func cached(_ raw: String) -> Data? {
+        guard let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+        let key = SHA256.hash(data: Data(raw.utf8)).map { String(format: "%02x", $0) }.joined()
+        let file = root.appendingPathComponent("SoraPreviews1131", isDirectory: true).appendingPathComponent(key + ".jpg")
+        guard let info = try? file.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+              let date = info.contentModificationDate, Date().timeIntervalSince(date) < 7 * 86400,
+              let size = info.fileSize, size > 0, size < 700000 else { return nil }
+        return try? Data(contentsOf: file)
+    }
+    nonisolated private static func thumbnail(_ data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: 180, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+    nonisolated private static func load(_ row: [String]) -> (CGImage, Bool)? {
+        guard row.count >= 4 else { return nil }
+        let enabled = row[2] == "cache"
+        let isPhoto = row.count > 5 && row[5] == "photo"
+        let embedded = row[3].utf8.count < 56000 && !row[3].isEmpty ? Data(base64Encoded: row[3]) : nil
+        if enabled, isPhoto, let data = embedded, let cg = thumbnail(data) { return (cg, true) }
+        if enabled, let data = cached(row[1]), let cg = thumbnail(data) { return (cg, true) }
+        if !isPhoto, let data = embedded, let cg = thumbnail(data) { return (cg, false) }
+        return nil
+    }
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(uiImage: image).resizable().aspectRatio(contentMode: photo ? .fill : .fit)
+                    .frame(width: 72, height: 48).clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            } else {
+                Color.clear.frame(width: 0, height: 0)
+            }
+        }
+        .accessibilityHidden(true)
+        .task(id: item) {
+            guard image == nil else { return }
+            let row = item
+            let result = await Task.detached(priority: .utility) { Self.load(row) }.value
+            guard !Task.isCancelled, let (cg, isPhoto) = result else { return }
+            photo = isPhoto
+            image = UIImage(cgImage: cg)
+        }
     }
 }
