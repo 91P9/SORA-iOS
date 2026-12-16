@@ -17,6 +17,7 @@ window.soraPickerSnapshot19=()=>{
 // previews, health observers, edits and accessibility labels remain intact.
 window.mountWorkspace19=function({rail,tools,display,applyPageZoom}){
  const root=document.documentElement,body=document.body,catalog=tools.parentElement;
+ root.classList.toggle('thin20',localStorage.getItem('sora.thin20')==='1');
  const pos=new Map(),densityKey='sora.displayDensity.19';
  const board=node('div','lanes19');tools.after(board);
  let active='',currentScale=100;
@@ -155,7 +156,11 @@ window.soraPreviewMenu19=(site,entry,more)=>{
  if(document.querySelector('dialog[open]'))return;
  const dlg=node('dialog','actions19 sitePreview19');
  const art=site.querySelector('.site-visual')?.cloneNode(true);
- if(art)dlg.append(art);
+ dlg.classList.add('preview20');
+ if(art){
+  const b=node('button','openPreview20');b.setAttribute('aria-label','فتح المعاينة');b.append(art);
+  b.onclick=()=>{dlg.close();openInside(entry.url)};dlg.append(b)
+ }
  dlg.append(node('strong','',entry.name));
  for(const [text,fn] of [['فتح الموقع',()=>openInside(entry.url)],['عرض الأعمال',()=>window.soraOpenSite112?.(entry)],['خيارات الموقع',()=>more.click()],['إلغاء',()=>{}]]){
   const btn=node('button','',text);btn.onclick=()=>{dlg.close();fn()};dlg.append(btn)

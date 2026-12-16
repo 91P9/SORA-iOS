@@ -708,6 +708,21 @@ function renderSettingsRoot() {
  finder.type='search';finder.placeholder='بحث في الإعدادات';
  finder.setAttribute('aria-label',finder.placeholder);
  finder.className='filter12';box.append(finder);
+ const quick=txt('div','','quick20');
+ for(const [name,label] of [['desktopPages20','نسخة الكمبيوتر للمواقع'],['autoNext20','تشغيل الحلقة التالية تلقائيًا'],['thin20','شريط جانبي نحيف']]){
+  const row=txt('label',label),toggle=document.createElement('input');toggle.type='checkbox';
+  toggle.checked=localStorage.getItem('sora.'+name)==='1';
+  toggle.onchange=()=>{localStorage.setItem('sora.'+name,toggle.checked?'1':'0');
+   if(name==='thin20')document.documentElement.classList.toggle('thin20',toggle.checked);
+   applyPageZoom();if(name==='desktopPages20')message('يُطبّق عند فتح الموقع من جديد')};
+  row.append(toggle);quick.append(row)
+ }
+ const sizeRow=txt('label','تكبير المواقع'),size=document.createElement('select');
+ for(const n of [45,55,65,75,85,90,100,110,125,140,160,180])size.add(new Option(n+'٪',n));
+ size.value=localStorage.getItem('sora.pageScale20')||'100';
+ size.onchange=()=>{localStorage.setItem('sora.pageScale20',size.value);applyPageZoom()};
+ sizeRow.append(size);quick.append(sizeRow);box.append(quick);
+ 
  const groups = [
   ['المظهر', [['المظهر والخلفية', 'الثيمات والخلفية وشفافية الزجاج', 'themes'], ['أوضاع العرض', 'حجم الواجهة الخط القوائم الأيقونات المسافات البطاقات', 'layout']]],
   ['المشاهدة', [['ستوديو المشغّل', 'الطولي والعرضي وملء الشاشة', 'studio']]],
@@ -1636,7 +1651,7 @@ function applyPageZoom() {
  document.querySelector('meta[name="viewport"]').content=allowed?
   'width=device-width, initial-scale=1, viewport-fit=cover':
   'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
- window.webkit?.messageHandlers?.soraZoom?.postMessage({allowed,lowPower:power19(),size:1-(Number(localStorage.getItem('sora.displayDensity.19')||100)-100)*.0014});
+ window.webkit?.messageHandlers?.soraZoom?.postMessage({allowed,lowPower:power19(),size:Number(localStorage.getItem('sora.pageScale20')||100)/100,desktop:localStorage.getItem('sora.desktopPages20')==='1',autoNext:localStorage.getItem('sora.autoNext20')==='1'});
 }
 function mountPull15(){
  const hint=txt('div','↻');hint.id='pull15';hint.hidden=true;hint.setAttribute('role','status');document.body.append(hint);

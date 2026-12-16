@@ -460,7 +460,17 @@ function shiftCaptions(v,delta){const d=importedTracks.get(v);if(!d)return;d.off
 function restoreExpanded(){if(!expanded)return;const {items}=expanded;expanded=null;if(nativeCinema)cinemaBridge(false);if(!topFrame)try{window.parent.postMessage({sora78Frame:'exit'},'*')}catch{};for(const [el,props] of items)for(const [key,old] of props){if(old.value)el.style.setProperty(key,old.value,old.priority);else el.style.removeProperty(key)}}
 const frameStyles=new Map();
 addEventListener('message',e=>{const action=e.data?.sora78Frame;if(action!=='enter'&&action!=='exit')return;const f=[...document.querySelectorAll('iframe')].find(x=>x.contentWindow===e.source);if(!f)return;if(action==='exit'){const saved=frameStyles.get(f);if(saved){for(const [el,style] of saved){if(style===null)el.removeAttribute('style');else el.setAttribute('style',style)}frameStyles.delete(f);if(topFrame)cinemaBridge(false);else window.parent.postMessage({sora78Frame:'exit'},'*')}return}if(frameStyles.has(f))return;const r=f.getBoundingClientRect();if(r.width<120||r.height<75)return;const saved=new Map();for(const node of [document.documentElement,document.body]){if(node){saved.set(node,node.getAttribute('style'));node.style.setProperty('background','#000','important')}}for(let a=f;a&&a!==document.documentElement;a=a.parentElement){if(!saved.has(a))saved.set(a,a.getAttribute('style'));const styles=a===f?{position:'fixed',inset:'0',padding:'0','border-radius':'0','clip-path':'none','box-sizing':'border-box',background:'#000',width:'100vw',height:'100dvh','max-width':'none','max-height':'none','z-index':'2147483000',border:'0',margin:'0',transform:'none'}:{transform:'none',filter:'none',perspective:'none','clip-path':'none','backdrop-filter':'none','will-change':'auto',contain:'none',overflow:'visible','z-index':'2147482999'};for(const [k,v] of Object.entries(styles))a.style.setProperty(k,v,'important')}frameStyles.set(f,saved);if(topFrame)cinemaBridge(true);else window.parent.postMessage({sora78Frame:'enter'},'*')});
-function toggleExpanded(v,preferredFit){if(expanded){exitExpandedSmooth(v);return}const el=v.closest(sitePlayerSelector)||v;const origin=visibleMedia(v);const items=new Map();function applyStyles(node,styles){let props=items.get(node);if(!props){props=new Map();items.set(node,props)}for(const [key,val] of Object.entries(styles)){if(!props.has(key))props.set(key,{value:node.style.getPropertyValue(key),priority:node.style.getPropertyPriority(key)});node.style.setProperty(key,val,'important')}}
+function surface20(v){
+ const base=v.closest(sitePlayerSelector)||v;
+ for(let n=base===v?v.parentElement:base,i=0;n&&n!==document.body&&i<4;n=n.parentElement,i++){
+  if(n.querySelectorAll('video').length!==1)break;
+  if(!n.querySelector('.subtitle-container,.captions-container,.subtitle-text,.caption-text,.jw-captions,.vjs-text-track-display,.plyr__captions,.art-subtitle,.dplayer-subtitle,.shaka-text-container,media-captions'))continue;
+  const a=n.getBoundingClientRect(),b=v.getBoundingClientRect();
+  if(a.height<=b.height*1.35+30&&a.width<=b.width*1.25&&a.height>=b.height*.7)return n;
+ }
+ return base
+}
+function toggleExpanded(v,preferredFit){if(expanded){exitExpandedSmooth(v);return}const el=surface20(v);const origin=visibleMedia(v);const items=new Map();function applyStyles(node,styles){let props=items.get(node);if(!props){props=new Map();items.set(node,props)}for(const [key,val] of Object.entries(styles)){if(!props.has(key))props.set(key,{value:node.style.getPropertyValue(key),priority:node.style.getPropertyPriority(key)});node.style.setProperty(key,val,'important')}}
 const fit=preferredFit||'contain';
 const full={'clip-path':'none',mask:'none',filter:'none',opacity:'1',isolation:'isolate',inset:'0',width:'100vw',height:'100dvh','max-width':'none','max-height':'none','min-width':'0','min-height':'0',margin:'0',padding:'0',border:'0',transform:'none','object-fit':fit,'object-position':'center','aspect-ratio':'auto','box-sizing':'border-box'};
 // Elevate the original player without moving, cloning, or reloading its media element.
@@ -559,7 +569,7 @@ function captionClearance(v,footer){
    const total=track.cues?.length;
    const needsFullPass=moved||seenTrackSizes.get(track)!==total;
    seenTrackSizes.set(track,total);
-   for(const cue of Array.from((needsFullPass?track.cues:track.activeCues)||[])){
+   for(const cue of Array.from((needsFullPass&&total<180?track.cues:(track.activeCues||track.cues))||[])){
     if(!('line'in cue))continue;
     const original=cueOriginals.get(cue)||{line:cue.line,snapToLines:cue.snapToLines,lineAlign:cue.lineAlign};
     const bottom=original.line==='auto'||(typeof original.line==='number'&&(original.snapToLines?original.line<0:original.line>=60));
@@ -877,24 +887,45 @@ style.textContent+=`
  .advance19:not([hidden]){position:absolute;left:max(8px,env(safe-area-inset-left));bottom:24%;height:38px;padding:0 15px;border-radius:21px;background:#eef6ffed;color:#0a101d;font:600 13px system-ui;pointer-events:auto;z-index:8;direction:rtl}
  :host([data-island]) .advance19{display:none!important}
 `;
-let lastNext19=0,nextHref19='';
+let dismissNext20=false,nextSource20=null;let lastNext19=-3000,nextHref19='';
 function nextEpisode19(){
  if(window!==top)return '';
- const link=document.querySelector('a[data-next-episode][href],a[rel~=next][href],link[rel~=next][href],a.next-episode[href]');
- if(!link)return '';
- try{
-  const url=new URL(link.href,location.href);
-  if(url.origin!==location.origin||url.href===location.href||url.username||url.password||bad(url.href))return '';
-  if(!/(?:episode|الحلقة|حلقة|مشاهدة|watch|\bep[-_/]?\d)/i.test(decodeURI(url.pathname)+' '+(link.textContent||''))&&!link.hasAttribute('data-next-episode'))return '';
-  return url.href
- }catch{return ''}
+ for(const sel of ['a[data-next-episode][href],a.next-episode[href]','a[rel~=next][href],link[rel~=next][href]','a[aria-label*="next episode" i][href],a[title*="الحلقة التالية"][href]']){
+  for(const link of document.querySelectorAll(sel)){
+   try{
+    const url=new URL(link.href,location.href);
+    if(url.origin!==location.origin||url.pathname+url.search===location.pathname+location.search||url.username||url.password||bad(url.href))continue;
+    if(sel.startsWith('a[rel')&&!/(?:episode|الحلقة|حلقة|مشاهدة|watch|\bep[-_/]?\d)/i.test(decodeURI(url.pathname)+' '+(link.textContent||'')))continue;
+    return url.href
+   }catch{}
+  }
+ }
+ return ''
 }
 function goNext19(){const dest=nextEpisode19();if(dest){v.pause();location.assign(dest)}}
+const cancelNext20=document.createElement('button');cancelNext20.className='advance19';cancelNext20.textContent='إلغاء';cancelNext20.hidden=true;cancelNext20.style.bottom='calc(24% + 42px)';root.append(cancelNext20);
+cancelNext20.onclick=e=>{stop(e);dismissNext20=true;cancelNext20.hidden=advance.hidden=true;arm()};
+function end20(){
+ if(window.__soraAutoNext20&&!document.hidden&&!dismissNext20&&nextHref19&&nextHref19===nextEpisode19()&&v.currentSrc===nextSource20&&v.ended&&v.duration>90&&controls===u&&/^https?:/.test(nextHref19)){
+  const match=[...document.querySelectorAll('a[data-next-episode][href],a.next-episode[href]')].some(a=>a.href===nextHref19);
+  if(match)goNext19()
+ }
+}
+v.addEventListener('ended',end20);
 function refreshNext19(){
+ if(nextSource20!==v.currentSrc){nextSource20=v.currentSrc;nextHref19='';lastNext19=-3000;dismissNext20=false}
+ cancelNext20.hidden=true;
+ if(dismissNext20)return;
+ 
  if(v.duration>90&&v.duration-v.currentTime<=45){
   if(Date.now()-lastNext19>2000){lastNext19=Date.now();nextHref19=nextEpisode19()}
+  if(advance.hidden&&nextHref19&&controls===u){clearTimeout(timer);fadeControls(u,true)}
   advance.hidden=!nextHref19;
- }else advance.hidden=true
+  const auto=!!(window.__soraAutoNext20&&nextHref19&&[...document.querySelectorAll('a[data-next-episode][href],a.next-episode[href]')].some(a=>a.href===nextHref19));
+  cancelNext20.hidden=!auto;
+  const title=auto?'التالية خلال '+Math.ceil(v.duration-v.currentTime)+' ث':'الحلقة التالية';
+  if(advance.textContent!==title)advance.textContent=title;
+ }else if(!advance.hidden){advance.hidden=true;arm()}
 }
 function chooseCaption19(item){
  if(!item)return;
@@ -935,21 +966,21 @@ function preferArabic15(){
   if(ar){if(!ar.selected)ar.action();chosen=captionChoices().some(x=>x.selected&&x.title===ar.title)}
  }catch{}
 }
-const refresh=()=>{preferArabic15();refreshNext19();const d=v.duration,valid=Number.isFinite(d)&&d>0,t=dragging&&preview!==null?preview:v.currentTime||0;time.textContent=fmt(t);rest.textContent=valid?'−'+fmt(Math.max(0,d-t)):'−--:--';seekBar.setAttribute('aria-disabled',String(!valid));seekBar.setAttribute('aria-valuemax',String(valid?d:0));seekBar.setAttribute('aria-valuenow',String(Math.round(t)));seekBar.setAttribute('aria-valuetext',fmt(t));seekBar.style.setProperty('--pct',(valid?Math.max(0,Math.min(100,t/d*100)):0)+'%');thumb.style.left=valid?`clamp(16px, ${Math.max(0,Math.min(100,t/d*100))}%, calc(100% - 16px))`:'16px'};
-const updatePlay=()=>{pb.replaceChildren(glyph(v.paused?'play':'pause'));pb.setAttribute('aria-label',v.paused?'تشغيل':'إيقاف مؤقت');arm()};
+const refresh=()=>{if(!dragging){preferArabic15();refreshNext19()}const d=v.duration,valid=Number.isFinite(d)&&d>0,t=dragging&&preview!==null?preview:v.currentTime||0;time.textContent=fmt(t);rest.textContent=valid?'−'+fmt(Math.max(0,d-t)):'−--:--';seekBar.setAttribute('aria-disabled',String(!valid));seekBar.setAttribute('aria-valuemax',String(valid?d:0));seekBar.setAttribute('aria-valuenow',String(Math.round(t)));seekBar.setAttribute('aria-valuetext',fmt(t));seekBar.style.setProperty('--pct',(valid?Math.max(0,Math.min(100,t/d*100)):0)+'%');thumb.style.left=valid?`clamp(16px, ${Math.max(0,Math.min(100,t/d*100))}%, calc(100% - 16px))`:'16px'};
+const updatePlay=()=>{if(v.paused&&controls===u)fadeControls(u,true);pb.replaceChildren(glyph(v.paused?'play':'pause'));pb.setAttribute('aria-label',v.paused?'تشغيل':'إيقاف مؤقت');arm()};
 const updateAudio=()=>{mute.replaceChildren(ui.icon(v.muted?'muted':'mute'));mute.style.removeProperty('opacity');mute.setAttribute('aria-pressed',String(v.muted))};
 const updateLock=()=>{const button=root.querySelector('[data-sora-control="lock"]');button?.setAttribute('aria-pressed',String(lock?.v===v));button?.setAttribute('aria-label',lock?.v===v?'إلغاء تثبيت السرعة':'تثبيت سرعة 2×')};
-const arm=()=>{clearTimeout(timer);if(!panel.hidden||v.paused)return;timer=setTimeout(()=>{if(!dragging&&controls===u)fadeControls(u,false)},4200)};
+const arm=()=>{clearTimeout(timer);if(!panel.hidden||v.paused||!advance.hidden)return;timer=setTimeout(()=>{if(!dragging&&controls===u)fadeControls(u,false)},4200)};
  u.__soraDismissPanel=()=>{if(panel.hidden)return false;panel.hidden=true;u.removeAttribute('data-island');arm();return true};u.__soraVideo=v;u.__soraReveal=()=>{fadeControls(u,true);arm()};
  keepControls=()=>{refresh();arm()};
 function commitSeek(value){const d=v.duration;if(!Number.isFinite(d)||d<=0||!Number.isFinite(value))return;try{v.currentTime=Math.max(0,Math.min(d,value))}catch{}}
 // Bound memory and avoid opening a second media connection while scrubbing.
 const stamp=document.createElement('div');stamp.className='stamp15';seekBar.append(stamp);
 const stills=new Map();
-let sampleStep19=window.__soraLowPower19?20:10;
+let sampleStep19=window.__soraLowPower19?10:3;
 let sampled=-1,source15='';
 function sample15(){
- const step=window.__soraLowPower19?20:10;
+ const step=window.__soraLowPower19?10:3;
  if(source15!==v.currentSrc||sampleStep19!==step){source15=v.currentSrc;sampleStep19=step;stills.clear();sampled=-1}
  if(dragging||v.paused||v.seeking||v.mediaKeys||!v.videoWidth||!Number.isFinite(v.duration)||document.hidden)return;
  const t=Math.floor(v.currentTime/sampleStep19);
@@ -959,23 +990,38 @@ function sample15(){
   const c=document.createElement('canvas');c.width=160;c.height=90;
   const k=Math.min(160/v.videoWidth,90/v.videoHeight),w=v.videoWidth*k,h=v.videoHeight*k;
   c.getContext('2d').drawImage(v,(160-w)/2,(90-h)/2,w,h);
-  stills.set(t,c);if(stills.size>(window.__soraLowPower19?12:36))stills.delete(stills.keys().next().value);
+  c.soraTime=v.currentTime;stills.set(t,c);if(stills.size>(window.__soraLowPower19?18:96))stills.delete(stills.keys().next().value);
  }catch{}
 }
 v.addEventListener('timeupdate',sample15);
 const reset15=()=>{stills.clear();sampled=-1};v.addEventListener('emptied',reset15);
-function positionPreview(e){const a=seekBar.getBoundingClientRect(),d=v.duration;if(a.width<=0||!Number.isFinite(d)||d<=0)return;preview=Math.max(0,Math.min(1,(e.clientX-a.left)/a.width))*d;
- const bucket=Math.floor(preview/sampleStep19);
- const c=stills.get(bucket)||stills.get(bucket-1)||stills.get(bucket+1);
- stamp.replaceChildren(...(c?[c]:[]),fmt(preview));
- const edge=Math.min(a.width/2,stamp.offsetWidth/2+2);
- stamp.style.left=Math.min(a.width-edge,Math.max(edge,preview/d*a.width))+'px';
- refresh()}
+let frame20=0,box20=null,still20=null;
+const time20=document.createTextNode('');stamp.append(time20);
+stamp.style.width='116px';stamp.style.paddingInline='6px';
+function positionPreview(e){
+ const a=box20||(box20=seekBar.getBoundingClientRect()),d=v.duration;
+ if(!a.width||!Number.isFinite(d)||d<=0)return;
+ preview=Math.max(0,Math.min(1,(e.clientX-a.left)/a.width))*d;
+ if(frame20)return;
+ frame20=requestAnimationFrame(()=>{
+  frame20=0;if(!dragging||preview===null||!u.isConnected)return;
+  let c=null,dist=sampleStep19;
+  const bucket=Math.floor(preview/sampleStep19);
+  for(const n of [bucket,bucket-1,bucket+1]){
+   const item=stills.get(n);if(item&&Math.abs(item.soraTime-preview)<dist){c=item;dist=Math.abs(c.soraTime-preview)}
+  }
+  if(c!==still20){still20?.remove();if(c)stamp.prepend(c);still20=c}
+  time20.data=fmt(preview);
+  const edge=Math.min(a.width/2,60);
+  stamp.style.left=Math.min(a.width-edge,Math.max(edge,preview/d*a.width))+'px';
+  refresh()
+ })
+}
 seekBar.addEventListener('pointerdown',e=>{if(seekBar.getAttribute('aria-disabled')==='true'||dragging)return;stop(e);clearTimeout(timer);dragging=true;seekBar.classList.add('active');dragPointer=e.pointerId;preview=v.currentTime;try{seekBar.setPointerCapture(e.pointerId)}catch{}positionPreview(e)});
 seekBar.addEventListener('pointermove',e=>{if(dragging&&e.pointerId===dragPointer){stop(e);positionPreview(e)}});
-function finish(e,commit){if(!dragging||e.pointerId!==dragPointer)return;stop(e);if(commit)positionPreview(e);const value=preview;dragging=false;seekBar.classList.remove('active');preview=null;dragPointer=null;if(commit&&value!==null)commitSeek(value);refresh();arm()}
+function finish(e,commit){if(!dragging||e.pointerId!==dragPointer)return;stop(e);if(commit)positionPreview(e);const value=preview;cancelAnimationFrame(frame20);frame20=0;box20=null;dragging=false;seekBar.classList.remove('active');preview=null;dragPointer=null;if(commit&&value!==null)commitSeek(value);refresh();arm()}
 seekBar.addEventListener('pointerup',e=>finish(e,true));seekBar.addEventListener('pointercancel',e=>finish(e,false));seekBar.addEventListener('lostpointercapture',e=>finish(e,false));seekBar.addEventListener('keydown',e=>{if(['ArrowRight','ArrowLeft','Home','End'].includes(e.key)){stop(e);commitSeek(e.key==='Home'?0:e.key==='End'?v.duration:v.currentTime+(e.key==='ArrowRight'?5:-5));refresh();arm()}});
-for(const n of ['timeupdate','durationchange','loadedmetadata'])v.addEventListener(n,refresh);for(const n of ['play','pause'])v.addEventListener(n,updatePlay);v.addEventListener('volumechange',updateAudio);v.addEventListener('ratechange',updateLock);root.addEventListener('click',e=>{if(!e.composedPath().includes(panel)&&!e.composedPath().includes(settings))u.__soraDismissPanel?.();arm()},true);const place=()=>{if(!v.isConnected||!soraMode(v)||v.webkitDisplayingFullscreen){hide();return}const a=visibleMedia(v);if(a.width<120||a.height<75){hide();return}u.toggleAttribute('data-expanded',expanded?.v===v);
+for(const n of ['timeupdate','durationchange','loadedmetadata'])v.addEventListener(n,refresh);for(const n of ['play','pause'])v.addEventListener(n,updatePlay);v.addEventListener('volumechange',updateAudio);v.addEventListener('ratechange',updateLock);root.addEventListener('click',e=>{if(!e.composedPath().includes(panel)&&!e.composedPath().includes(settings))u.__soraDismissPanel?.();arm()},true);let placeFrame20=0;const place=()=>{if(!placeFrame20)placeFrame20=requestAnimationFrame(()=>{placeFrame20=0;if(u.isConnected)layout20()})};const layout20=()=>{box20=null;if(!v.isConnected||!soraMode(v)||v.webkitDisplayingFullscreen){hide();return}const a=visibleMedia(v);if(a.width<120||a.height<75){hide();return}u.toggleAttribute('data-expanded',expanded?.v===v);
  const viewport=window.visualViewport;
  const layout=expanded?.v===v&&innerHeight>innerWidth?
   {left:viewport?.offsetLeft||0,top:viewport?.offsetTop||0,width:viewport?.width||innerWidth,height:viewport?.height||innerHeight}:a;
@@ -994,7 +1040,7 @@ for(const n of ['timeupdate','durationchange','loadedmetadata'])v.addEventListen
  document.addEventListener('visibilitychange',visibility19);
  document.addEventListener('fullscreenchange',place);
  const surfaceObserver=new ResizeObserver(place);if(v.parentElement)surfaceObserver.observe(v.parentElement);
- (document.fullscreenElement||document.documentElement).append(u);controls=u;place();requestAnimationFrame(()=>fadeControls(u,true));uiCleanup=()=>{v.removeEventListener('timeupdate',sample15);v.removeEventListener('emptied',reset15);reset15();clearTimeout(timer);document.removeEventListener('visibilitychange',visibility19);
+ (document.fullscreenElement||document.documentElement).append(u);controls=u;layout20();requestAnimationFrame(()=>fadeControls(u,true));uiCleanup=()=>{v.removeEventListener('ended',end20);cancelAnimationFrame(frame20);cancelAnimationFrame(placeFrame20);v.removeEventListener('timeupdate',sample15);v.removeEventListener('emptied',reset15);reset15();clearTimeout(timer);document.removeEventListener('visibilitychange',visibility19);
  document.removeEventListener('fullscreenchange',place);surfaceObserver.disconnect();observer?.disconnect();v.removeEventListener('resize',place);v.removeEventListener('loadedmetadata',place);removeEventListener('scroll',place,true);removeEventListener('resize',place);window.visualViewport?.removeEventListener('resize',place);for(const n of ['timeupdate','durationchange','loadedmetadata'])v.removeEventListener(n,refresh);for(const n of ['play','pause'])v.removeEventListener(n,updatePlay);v.removeEventListener('volumechange',updateAudio);v.removeEventListener('ratechange',updateLock)};refresh();updateAudio();updatePlay()}
 function dragCrop(ex){const v=ex.v,w=innerWidth,h=innerHeight;if(!v.videoWidth||!v.videoHeight)return;const fit=getComputedStyle(v).objectFit;if(fit==='cover'||fit==='fill')return;const k=Math.min(w/v.videoWidth,h/v.videoHeight),x=Math.max(0,(w-v.videoWidth*k)/2),y=Math.max(0,(h-v.videoHeight*k)/2);const el=ex.surface;if(!ex.items.has(el))ex.items.set(el,new Map());const props=ex.items.get(el);if(!props.has('clip-path'))props.set('clip-path',{value:el.style.getPropertyValue('clip-path'),priority:el.style.getPropertyPriority('clip-path')});el.style.setProperty('clip-path',`inset(${y}px ${x}px ${y}px ${x}px)`,'important')}
 function endGesture(){clearTimeout(holdTimer);if(!g?.locked)hideHoldBadge();if(g?.fast&&lock?.v!==g.v){try{g.v.playbackRate=g.rate}catch{}}g=null}

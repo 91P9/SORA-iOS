@@ -178,3 +178,40 @@ body .sora-studio-stage.is-editing #sora86StudioPreview .sora-studio-item{touch-
 body .sora-studio-stage.is-editing .sora-studio-handle{width:24px;height:24px}
 #historyGrid .page19{grid-column:1/-1;min-height:44px;border:1px solid #ffffff21;border-radius:14px;color:var(--sora-tint);background:#ffffff08}
 #soraResume progress[hidden],#deskResume17 progress[hidden]{display:none!important}
+
+/* Sora 20 */
+#sora86SettingsBody .quick20{display:grid;gap:0;background:#96a6c510;border-radius:20px;padding:4px 14px;margin:14px 0}
+.quick20 label{display:flex;align-items:center;justify-content:space-between;min-height:45px;font:500 14px system-ui;gap:10px}
+.quick20 label+label{border-top:1px solid #ffffff10}
+.quick20 select{background:#899bb61f;border:none;color:inherit;border-radius:12px;padding:6px 11px;font-size:16px}
+.quick20 input[type=checkbox]{appearance:none;width:42px;height:25px;flex:none;background:#65738766;border-radius:20px;position:relative;margin:0;transition:background .2s}
+.quick20 input:checked{background:#36ba83}
+.quick20 input:before{content:'';position:absolute;left:3px;top:3px;background:white;border-radius:50%;width:19px;height:19px;transition:transform .2s}
+.quick20 input:checked:before{transform:translateX(17px)}
+body #sora86Settings .sora-settings-list{background:#91abcc0f!important;border:0!important;border-radius:19px!important}
+body #sora86Settings .sora-settings-list>button{min-height:48px!important;padding:7px 13px!important}
+body #sora86Settings .sora-setting-icon{width:30px!important;height:30px!important;border-radius:10px!important;background:#7cc6fd20!important;color:#96d8ff!important}
+body #sora86Settings .sora-setting-icon[data-kind=studio],body #sora86Settings .sora-setting-icon[data-kind=themes]{background:#a77dff33!important}
+body #sora86Settings .sora-setting-icon[data-kind=shield],body #sora86Settings .sora-setting-icon[data-kind=network]{background:#42d39d33!important}
+body #sora86Settings .sora-setting-text strong{font-size:15px!important}
+body .preview20[open]{margin:auto!important;width:min(92vw,450px);border:0;background:transparent!important;box-shadow:none;backdrop-filter:none;padding:0;border-radius:22px}
+.preview20::backdrop{background:#03050a99;backdrop-filter:blur(10px)}
+.preview20 button.openPreview20{padding:0;border:0;display:block;outline:none}
+.preview20 .openPreview20 .site-visual{height:min(39dvh,360px)!important;aspect-ratio:auto!important;border-radius:22px!important}
+.preview20 .openPreview20 .site-visual img{object-fit:contain!important;object-position:center top!important}
+.preview20 strong{color:white;text-shadow:0 1px 6px black;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.preview20 button:not(.openPreview20){width:76%;background:#202532ed;text-align:right;padding-inline:18px}
+.preview20 strong+button{border-radius:19px 19px 0 0;border-top:0}
+.preview20 button:last-child{border-radius:0 0 19px 19px;color:#acf}
+:root[data-sora-layout] body #favView #sora86FavWorksGrid:not([hidden]),:root[data-sora-layout] body #historyGrid:not([hidden]){display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;scroll-snap-type:x proximity;direction:rtl;gap:12px;padding:4px;scrollbar-width:none}
+body :is(#sora86FavWorksGrid,#historyGrid) .sora-recent-card{flex:0 0 clamp(166px,51vw,262px)!important;scroll-snap-align:start;min-width:0}
+@media(orientation:landscape) and (min-width:620px){
+ :root body.workspace17{--nav17:150px}
+ :root.thin20 body.workspace17{--nav17:60px}
+ :root.thin20 body.workspace17 #deskNav17{padding:6px;overflow-y:auto}
+ .thin20 #deskNav17 .short17{grid-template-columns:1fr}
+ .thin20 body.workspace17 #deskNav17 button{font-size:0!important;gap:0;justify-content:center;padding:0;min-height:40px}
+ .thin20 #deskNav17 button span{font-size:20px}
+ .thin20 #deskNav17 :is(strong,small,.sections17){display:none!important}
+ :root[data-density="300"] body.workspace17 #allView .desk15 .lanes19{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}

@@ -197,8 +197,8 @@ final class DiagnosticLog19: ObservableObject {
     // Rebuild the export from known fields. Site aliases exist only inside this
     // report. No install identifier, original date, real hostname or digest.
     static func report(_ rows: [Incident19]) -> String {
-        let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "19.0"
-        let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "1903"
+        let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "20.0"
+        let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "2001"
         var lines = ["SORA " + version + " (" + build + ")", "دراسة الأخطاء · آخر سبعة أيام",
                      "عدد الحالات " + String(rows.count), insight(rows), ""]
         for item in groups(rows) {

@@ -56,7 +56,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private func applyPageSize(_ url: URL?) {
         let sizes = UserDefaults.standard.dictionary(forKey: pageSizesKey) as? [String:Double] ?? [:]
         let value = sizes[url?.host?.lowercased() ?? ""].map { CGFloat($0) } ?? webDensity
-        browser.pageZoom = min(1.4, max(0.68, value))
+        browser.pageZoom = min(1.8, max(0.45, value))
     }
 
     @objc private func switchSite19() {
@@ -785,7 +785,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let preset = UserDefaults.standard.string(forKey: "sora.studio.layout.v86") ?? "{}"
         guard let data = try? JSONSerialization.data(withJSONObject: ["preset":preset]),
               let json = String(data: data, encoding: .utf8) else { return }
-        let source = prefix + "window.__soraLowPower19 = \(low); window.__soraStudioNative = " + json + ";"
+        let autoNext = UserDefaults.standard.bool(forKey:"sora.autoNext20")
+        let source = prefix + "window.__soraAutoNext20 = \(autoNext); window.__soraLowPower19 = \(low); window.__soraStudioNative = " + json + ";"
         let scripts = controller.userScripts
         if scripts.contains(where: { $0.source == source }) { return }
         controller.removeAllUserScripts()
@@ -1830,8 +1831,8 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         })
         let pageHost = browser.url?.host?.lowercased() ?? ""
         let savedSize = (UserDefaults.standard.dictionary(forKey: pageSizesKey) as? [String:Double])?[pageHost]
-        let zoomItems: [UIMenuElement] = [0,70,80,90,100,110,125,140].map { size in
-            let label = size == 0 ? "حسب كثافة سورا" : "\(size)٪"
+        let zoomItems: [UIMenuElement] = [0,45,55,65,75,85,90,100,110,125,140,160,180].map { size in
+            let label = size == 0 ? "حسب إعداد الموقع العام" : "\(size)٪"
             return UIAction(title: label, state: Int(((savedSize ?? 0)*100).rounded()) == size ? .on : .off) { [weak self] _ in
                 guard let self, !pageHost.isEmpty else { return }
                 var saved = UserDefaults.standard.dictionary(forKey:self.pageSizesKey) as? [String:Double] ?? [:]
@@ -2095,6 +2096,12 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 UserDefaults.standard.set(low, forKey: "sora.lowPower.19")
                 refreshPreferences19()
             }
+            if let desktop = payload["desktop"] as? Bool { UserDefaults.standard.set(desktop, forKey:"sora.desktopPages20") }
+            if let auto = payload["autoNext"] as? Bool {
+                UserDefaults.standard.set(auto,forKey:"sora.autoNext20")
+                installPreferences19(on: browser.configuration.userContentController)
+                browser.evaluateJavaScript("window.__soraAutoNext20 = \(auto)")
+            }
             zoomAllowed = allowed
             if let size = payload["size"] as? Double { webDensity = CGFloat(size) }
             applyPageSize(browser.url)
@@ -2345,6 +2352,17 @@ final class BrowserController: UIViewController, WKNavigationDelegate, WKUIDeleg
         if webView === browser, let url = navigationAction.request.url { rememberPopup(url) }
         return nil
     }
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 preferences: WKWebpagePreferences,
+                 decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+        if webView === browser, navigationAction.targetFrame?.isMainFrame == true {
+            preferences.preferredContentMode = UserDefaults.standard.bool(forKey:"sora.desktopPages20") ? .desktop : .recommended
+        }
+        self.webView(webView, decidePolicyFor: navigationAction) { policy in
+            decisionHandler(policy, preferences)
+        }
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
         let scheme = url.scheme?.lowercased() ?? ""
