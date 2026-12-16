@@ -18,7 +18,7 @@ style();if(!document.getElementById('sora-early-shield'))document.addEventListen
 // No site controls, network requests, storage or video sources are modified.
 (()=>{
  'use strict';
- if(!/^https?:$/.test(location.protocol))return;
+ if(!/^https?:$/.test(location.protocol)||typeof window.addEventListener!=='function'||typeof PointerEvent!=='function')return;
  let active=null,settle=0;
  const player=()=>document.getElementById('sora55-player');
  function clear(){
